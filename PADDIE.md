@@ -143,7 +143,7 @@ Any dependency not listed above needs approval first.
 - `POST /ingest` accepts a batch of events (max 50 per request) with the write key.
 - Validate: write key exists and is not revoked, `Origin` header matches `allowed_origins`, payload schema, event type allowed, string lengths capped.
 - Rate limit per write key and per session (for example 300 events per minute per write key).
-- Derive country from the platform's request header. **Do not store the IP address.** Discard it after the request.
+- Derive country from the platform's request header, or from the browser's time zone where the platform sends none (Supabase Edge Functions do not). **Do not store the IP address.** Discard it after the request.
 - Parse user agent into device type, browser, and OS, then discard the raw string if the parsed values are enough.
 - Reject events with timestamps more than 24 hours in the past or in the future.
 - Return 204 on success. Never return detail that helps an attacker.

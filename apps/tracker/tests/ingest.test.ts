@@ -79,4 +79,17 @@ describe("ingest", () => {
     expect(country(new Headers({ "cf-ipcountry": "XX" }))).toBeNull();
     expect(country(new Headers())).toBeNull();
   });
+
+  it("falls back to the time zone for the country", async () => {
+    const from = (zone: unknown) => country(new Headers(), zone);
+    expect(from("Africa/Lagos")).toBe("Nigeria");
+    expect(from("Europe/Berlin")).toBe("Germany");
+    expect(from("Asia/Calcutta")).toBe("India");
+    expect(from("UTC")).toBeNull();
+    expect(from("Not/AZone")).toBeNull();
+    expect(from(42)).toBeNull();
+    const { batches, post } = setup();
+    await post({ ...batch(), timezone: "Africa/Accra" });
+    expect(batches[0]?.p_client.country).toBe("Ghana");
+  });
 });

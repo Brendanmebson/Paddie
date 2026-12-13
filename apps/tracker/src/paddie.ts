@@ -80,6 +80,7 @@
         visitor: visitorId(),
         screen: `${screen.width}x${screen.height}`,
         language: nav.language,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         events: queue.splice(0, 50),
       });
       sentAt = Date.now();

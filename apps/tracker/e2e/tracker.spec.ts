@@ -55,6 +55,7 @@ test("sends a page view with its campaign, within a second", async ({ page }) =>
   const sent = await open(page, undefined, "/pricing?utm_source=news&x=1");
   await wait(page, 1000);
   expect(events(sent)).toMatchObject([{ type: "pageview", path: "/pricing", utm: { source: "news" } }]);
+  expect((sent[0] as unknown as { timezone: string }).timezone).toContain("/");
 });
 
 test("counts only visible time when the tab is switched", async ({ page }) => {

@@ -57,9 +57,39 @@ export function parseUserAgent(ua: string) {
   return { browser, os, device };
 }
 
-/** Country name from the two-letter code the edge network adds. The IP address is never read. */
-export function country(headers: Headers): string | null {
-  const code = headers.get("cf-ipcountry") ?? headers.get("x-country-code") ?? "";
+const canonicalZone = (zone: string) => new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+
+/** Time zone to country code, from the runtime's own locale data. */
+function zoneCountries() {
+  type Zoned = Intl.Locale & { getTimeZones?: () => string[] | undefined; timeZones?: string[] };
+  const map = new Map<string, string>();
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  for (const a of letters) {
+    for (const b of letters) {
+      const tag = `und-${a}${b}`;
+      // Retired codes, such as DD for East Germany, are replaced by their successor. Skip them.
+      if (Intl.getCanonicalLocales(tag)[0] !== tag) continue;
+      const locale = new Intl.Locale(tag) as Zoned;
+      for (const zone of locale.getTimeZones?.() ?? locale.timeZones ?? []) map.set(canonicalZone(zone), a + b);
+    }
+  }
+  return map;
+}
+let zones: Map<string, string> | undefined;
+
+/**
+ * Country name, from the edge network's header where there is one, otherwise from the browser's time zone.
+ * The IP address is never read. The time zone is the device's setting, so a VPN does not change it.
+ */
+export function country(headers: Headers, timezone?: unknown): string | null {
+  let code = headers.get("cf-ipcountry") ?? headers.get("x-country-code") ?? "";
+  if (!code && typeof timezone === "string" && timezone.length <= 60) {
+    try {
+      code = (zones ??= zoneCountries()).get(canonicalZone(timezone)) ?? "";
+    } catch {
+      // Not a time zone the runtime knows.
+    }
+  }
   if (!/^[A-Z]{2}$/.test(code) || code === "XX") return null;
   return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? null;
 }
@@ -143,7 +173,7 @@ export const createHandler = (record: Record_, now: () => number = Date.now) =>
       p_origin: origin,
       p_session: session,
       p_visitor: text(body.visitor, 64),
-      p_client: { ...parseUserAgent(ua), country: country(request.headers), screen: text(body.screen, 20), language: text(body.language, 35) },
+      p_client: { ...parseUserAgent(ua), country: country(request.headers, body.timezone), screen: text(body.screen, 20), language: text(body.language, 35) },
       p_events: events as Record<string, unknown>[],
     });
     return reply(result === "ok" ? 204 : result === "limited" ? 429 : 403);

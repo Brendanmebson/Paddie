@@ -13,6 +13,7 @@ Added
 
 Different from PADDIE.md
 
+- Country comes from the browser's time zone, because Supabase does not pass its country header to functions. It is approximate, and the IP address is never used.
 - The function is named `paddie-ingest`, because the Supabase project can be shared.
 - Limits are 6,000 events a minute per write key and 300 per session. The spec's example of 300 per key would refuse a site with a few dozen visitors.
 - The install snippet needs `data-api`, as the function is not served from the dashboard's address.
