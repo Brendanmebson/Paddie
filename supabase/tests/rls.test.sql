@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(68);
+select plan(69);
 
 -- Fixtures: A owns project A (with an editor and a viewer); B owns project B.
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'rls-a@example.test'), ('00000000-0000-0000-0000-00000000000b', 'rls-b@example.test'), ('00000000-0000-0000-0000-00000000000e', 'rls-e@example.test'), ('00000000-0000-0000-0000-0000000000ff', 'rls-v@example.test');
+insert into paddie.creators (user_id) values ('00000000-0000-0000-0000-00000000000a');
 insert into paddie.projects (id, owner_id, name, slug, primary_domain) values ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', 'Project a', 'rls-a', 'a.example.test');
 insert into paddie.project_keys (project_id) values ('10000000-0000-0000-0000-00000000000a');
 insert into paddie.sessions (id, project_id, session_key) values ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'k-a');
@@ -75,6 +76,10 @@ select throws_ok($q$insert into paddie.project_keys (project_id, write_key) valu
 select lives_ok($q$update paddie.project_keys set revoked_at = now() where project_id = '10000000-0000-0000-0000-00000000000a'$q$, 'owner can revoke a key');
 select is_empty($q$delete from paddie.project_members where project_id = '10000000-0000-0000-0000-00000000000a' and role = 'owner' returning 1$q$, 'the owner row cannot be removed');
 select ok((select count(*) from paddie.audit_log where action = 'project_keys.update') = 1, 'revoking a key is logged');
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select throws_ok($q$insert into paddie.projects (name, slug, primary_domain) values ('No', 'no', 'no.test')$q$, '42501', null, 'a signed-in user who is not approved cannot create a project');
 reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';

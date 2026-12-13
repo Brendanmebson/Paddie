@@ -1,0 +1,99 @@
+// The Phase 1 acceptance test: a real browser, the tracker, the edge function and the database.
+// Needs a local Supabase (`supabase start`). It creates a throwaway user and project, so never aim it at a hosted one.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { chromium } from "@playwright/test";
+
+const env = Object.fromEntries(
+  execFileSync("supabase", ["status", "-o", "env"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^(\w+)="?(.*?)"?$/.exec(line);
+      return match ? [[match[1], match[2]]] : [];
+    }),
+);
+const api = env.API_URL;
+assert.match(api, /127\.0\.0\.1|localhost/, "this test only runs against a local Supabase");
+const key = env.SERVICE_ROLE_KEY;
+const endpoint = `${api}/functions/v1/paddie-ingest`;
+
+async function call(path, body) {
+  const response = await fetch(`${api}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", "accept-profile": "paddie", "content-profile": "paddie", prefer: "return=representation" },
+    body: body && JSON.stringify(body),
+  });
+  assert.ok(response.ok, `${path}: ${response.status} ${await response.clone().text()}`);
+  return response.json();
+}
+
+const tracker = readFileSync(new URL("../../dashboard/public/paddie.js", import.meta.url));
+let writeKey = "";
+const server = createServer((request, response) => {
+  if (request.url === "/paddie.js") return response.writeHead(200, { "content-type": "text/javascript" }).end(tracker);
+  response.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>Test site</title><p>Hello</p>
+<script defer src="/paddie.js" data-key="${writeKey}" data-api="${endpoint}"></script>`);
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+const run = Date.now();
+const user = await call("/auth/v1/admin/users", { email: `live-${run}@example.test`, email_confirm: true });
+const [project] = await call("/rest/v1/projects", { owner_id: user.id, name: "Live test", slug: `live-${run}`, primary_domain: "127.0.0.1", allowed_origins: [origin] });
+const [created] = await call("/rest/v1/project_keys", { project_id: project.id });
+writeKey = created.write_key;
+
+const browser = await chromium.launch({ channel: process.env.CI ? undefined : "chrome" });
+try {
+  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/120 Safari/537.36" });
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+    let state = "visible";
+    Object.defineProperty(document, "visibilityState", { get: () => state });
+    window.setVisibility = (value) => {
+      state = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  });
+  const page = await context.newPage();
+  const rows = (query) => call(`/rest/v1/${query}&project_id=eq.${project.id}`);
+  const until = async (check, ms, what) => {
+    const deadline = Date.now() + ms;
+    while (!(await check())) {
+      assert.ok(Date.now() < deadline, `timed out: ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  };
+
+  // The first request can wait for the function to start, so warm it before timing anything.
+  await fetch(endpoint, { method: "OPTIONS" });
+
+  await page.goto(origin);
+  await until(async () => (await rows("events?select=id&type=eq.pageview")).length === 1, 5000, "page view within 5 seconds");
+
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => window.setVisibility("hidden"));
+  await page.waitForTimeout(4000);
+  await page.evaluate(() => window.setVisibility("visible"));
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => window.setVisibility("hidden"));
+  const duration = async () => (await rows("sessions?select=duration_ms"))[0].duration_ms;
+  await until(async () => (await duration()) >= 5000, 5000, "time on page recorded");
+  const ms = await duration();
+  assert.ok(ms < 7000, `the 4 hidden seconds were counted: ${ms} ms`);
+
+  const refused = await fetch(endpoint, {
+    method: "POST",
+    headers: { origin: "https://evil.example", "user-agent": "Mozilla/5.0 Chrome/120" },
+    body: JSON.stringify({ key: writeKey, session: "evil-session-1", events: [{ type: "pageview", at: Date.now(), path: "/" }] }),
+  });
+  assert.equal(refused.status, 403, "another origin must be rejected");
+  assert.equal((await rows("sessions?select=id")).length, 1);
+
+  console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected.`);
+} finally {
+  await browser.close();
+  server.close();
+}

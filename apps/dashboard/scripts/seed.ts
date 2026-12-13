@@ -50,6 +50,7 @@ sql.push(
 );
 
 const items = defaultItems(PROFILES, now);
+insert("paddie.creators", ["user_id"], [[owner]]);
 insert(
   "paddie.projects",
   ["id", "owner_id", "name", "slug", "primary_domain", "allowed_origins", "timezone", "currency", "plan", "retention_days", "created_at"],

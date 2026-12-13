@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Phase 1: Collection
+
+Added
+
+- `apps/tracker`: page views, heartbeats, visible-time tracking, single-page navigation, outbound and download links. 2.8 KB gzipped, with the 5 KB budget checked on every build.
+- `paddie-ingest` edge function and `paddie.ingest` database function: validation, origin and key checks, rate limits, country only, redaction of emails, phone and card numbers.
+- Only accounts listed in `paddie.creators` can create projects.
+- Unit, browser, pgTAP and end-to-end tests.
+
+Different from PADDIE.md
+
+- The function is named `paddie-ingest`, because the Supabase project can be shared.
+- Limits are 6,000 events a minute per write key and 300 per session. The spec's example of 300 per key would refuse a site with a few dozen visitors.
+- The install snippet needs `data-api`, as the function is not served from the dashboard's address.
+
 ### Phase 0: Foundations
 
 Added
@@ -11,12 +26,9 @@ Added
 - `pnpm seed` now writes `supabase/seed.sql` (it replaces the earlier JSON output).
 - CI job that applies the migrations to an empty database, loads the seed and runs the access tests.
 
-Still to confirm
-
-- CI has not run yet.
-
 Checked
 
+- CI is green, including the database job against a real local Supabase.
 - Both migrations are applied to a shared Supabase project, in the `paddie` schema (`pnpm db:apply`). All 68 access tests passed there, and the other apps' schema, grants, policies and user count were unchanged.
 
 ### Dashboard interface (demo data)

@@ -1,0 +1,144 @@
+// Loads the built tracker into a fake site and reads what it sends. The clock is controlled, so no test waits.
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+type Sent = { session: string; events: { type: string; path: string; delta?: number; props?: Record<string, unknown>; utm?: object }[] };
+
+const tracker = readFileSync(new URL("../../dashboard/public/paddie.js", import.meta.url), "utf8");
+const HTML = `<!doctype html><title>Home</title>
+<script src="/paddie.js" data-key="pk_live_test" data-api="http://api.test/ingest"></script>
+<a id="out" href="http://other.test/page?token=abc">Out</a>
+<a id="file" href="/guide.pdf">File</a>
+<a id="ignored" data-track-ignore href="http://other.test/">Ignored</a>`;
+
+async function open(page: Page, init?: () => void, path = "/") {
+  const sent: Sent[] = [];
+  await page.clock.install({ time: new Date("2026-12-13T10:00:00Z") });
+  await page.addInitScript(() => {
+    // The tracker ignores automated browsers, and this is one.
+    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+    Object.defineProperty(Navigator.prototype, "userAgent", { get: () => "Mozilla/5.0 (Macintosh) Chrome/120 Safari/537.36" });
+    let state = "visible";
+    Object.defineProperty(document, "visibilityState", { get: () => state });
+    (window as never as { setVisibility: (v: string) => void }).setVisibility = (v) => {
+      state = v;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    // Beacons are not always visible to request interception, so send them as fetches.
+    navigator.sendBeacon = (url, body) => (void fetch(url, { method: "POST", body, keepalive: true }), true);
+    addEventListener("click", (e) => e.preventDefault());
+  });
+  if (init) await page.addInitScript(init);
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.host === "api.test") {
+      sent.push(JSON.parse(route.request().postData()!));
+      return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+    }
+    if (url.pathname === "/paddie.js") return route.fulfill({ contentType: "text/javascript", body: tracker });
+    return route.fulfill({ contentType: "text/html", body: HTML });
+  });
+  await page.goto(`http://site.test${path}`);
+  return sent;
+}
+
+const events = (sent: Sent[]) => sent.flatMap((b) => b.events);
+const visible = (page: Page, value: "visible" | "hidden") => page.evaluate((v) => (window as never as { setVisibility: (v: string) => void }).setVisibility(v), value);
+const wait = async (page: Page, ms: number) => {
+  await page.clock.runFor(ms);
+  // Lets intercepted requests reach the test.
+  await page.evaluate(() => 0);
+};
+const total = (sent: Sent[]) => events(sent).reduce((sum, e) => sum + (e.delta ?? 0), 0);
+
+test("sends a page view with its campaign, within a second", async ({ page }) => {
+  const sent = await open(page, undefined, "/pricing?utm_source=news&x=1");
+  await wait(page, 1000);
+  expect(events(sent)).toMatchObject([{ type: "pageview", path: "/pricing", utm: { source: "news" } }]);
+});
+
+test("counts only visible time when the tab is switched", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 20_000);
+  await visible(page, "hidden");
+  await wait(page, 120_000);
+  await visible(page, "visible");
+  await wait(page, 10_000);
+  await visible(page, "hidden");
+  await wait(page, 2000);
+  expect(total(sent)).toBeGreaterThanOrEqual(30_000);
+  expect(total(sent)).toBeLessThan(31_000);
+});
+
+test("stops counting 60 seconds after the last interaction", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 300_000);
+  expect(total(sent)).toBeGreaterThan(59_000);
+  expect(total(sent)).toBeLessThanOrEqual(60_000);
+});
+
+test("follows in-page navigation", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 5000);
+  await page.evaluate(() => history.pushState({}, "", "/about"));
+  await wait(page, 2000);
+  await page.evaluate(() => history.replaceState({}, "", "/about?tab=2"));
+  await wait(page, 2000);
+  expect(events(sent).map((e) => `${e.type} ${e.path}`)).toEqual(["pageview /", "pageleave /", "pageview /about"]);
+  expect(events(sent)[1]?.delta).toBeGreaterThanOrEqual(5000);
+});
+
+test("records outbound links and downloads, without queries", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 1000);
+  for (const id of ["#out", "#file", "#ignored"]) await page.click(id);
+  await wait(page, 2000);
+  const clicks = events(sent).filter((e) => e.type === "outbound" || e.type === "download");
+  expect(clicks.map((e) => [e.type, e.props?.url])).toEqual([
+    ["outbound", "http://other.test/page"],
+    ["download", "http://site.test/guide.pdf"],
+  ]);
+});
+
+test("starts a new session after 30 idle minutes", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 1000);
+  const first = sent[0]!.session;
+  await visible(page, "hidden");
+  await page.clock.fastForward("31:00");
+  await visible(page, "visible");
+  await wait(page, 2000);
+  const last = sent.at(-1)!;
+  expect(last.session).not.toBe(first);
+  expect(last.events.some((e) => e.type === "pageview")).toBe(true);
+});
+
+test("sends nothing after opting out, until opting back in", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 1000);
+  await page.evaluate(() => (window as never as { paddie: { optOut(): void } }).paddie.optOut());
+  const before = sent.length;
+  await page.reload();
+  await wait(page, 30_000);
+  expect(sent.length).toBe(before);
+  await page.evaluate(() => (window as never as { paddie: { optIn(): void } }).paddie.optIn());
+  await wait(page, 2000);
+  expect(events(sent.slice(before))[0]?.type).toBe("pageview");
+});
+
+for (const [name, init] of [
+  ["Do Not Track", () => Object.defineProperty(Navigator.prototype, "doNotTrack", { get: () => "1" })],
+  ["Global Privacy Control", () => Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true })],
+  ["an automated browser", () => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => true, configurable: true })],
+] as const) {
+  test(`sends nothing for ${name}`, async ({ page }) => {
+    // The setup above also defines webdriver, so it must stay redefinable.
+    await page.addInitScript(() => {
+      const define = Object.defineProperty;
+      Object.defineProperty = (o, p, d) => define(o, p, { configurable: true, ...d });
+    });
+    const sent = await open(page, init);
+    await wait(page, 30_000);
+    expect(sent).toEqual([]);
+  });
+}

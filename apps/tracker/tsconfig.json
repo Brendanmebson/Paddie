@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2019",
+    "lib": ["ES2019", "DOM"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "removeComments": true,
+    "outDir": "../dashboard/public",
+    "rootDir": "src",
+    "types": []
+  },
+  "include": ["src"]
+}

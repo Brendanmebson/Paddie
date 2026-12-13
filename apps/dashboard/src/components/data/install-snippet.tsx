@@ -9,9 +9,12 @@ import { Icon } from "../ui/icon";
 import { EmptyState, Skeleton } from "../ui/panel";
 
 const BASE_URL = process.env.NEXT_PUBLIC_PADDIE_URL ?? "https://paddie.example.com";
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+// Where the tracker sends events. Without it the tracker assumes `/ingest` next to its own file.
+const API = SUPABASE_URL ? `\n        data-api="${SUPABASE_URL}/functions/v1/paddie-ingest"` : "";
 
 export const snippetFor = (key: string) =>
-  `<script defer src="${BASE_URL}/paddie.js"\n        data-key="${key}"\n        data-auto-clicks="true"\n        data-track-spa="true"></script>`;
+  `<script defer src="${BASE_URL}/paddie.js"\n        data-key="${key}"${API}\n        data-auto-clicks="true"\n        data-track-spa="true"></script>`;
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");

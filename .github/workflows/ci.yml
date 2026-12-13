@@ -17,6 +17,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter @paddie/dashboard exec playwright install --with-deps chromium
+      - run: pnpm --filter @paddie/tracker test:e2e
       # The end-to-end run builds the dashboard before starting it.
       - run: pnpm test:e2e
       - run: pnpm audit --audit-level high
@@ -36,5 +37,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm seed 2
       # Starting the database applies every migration to an empty one, then loads the seed.
-      - run: pnpm db:start
+      - run: supabase start -x studio,realtime,storage-api,imgproxy,mailpit,logflare,vector,supavisor,postgres-meta
       - run: pnpm test:db
+      # Browser, tracker, edge function and database together.
+      - run: pnpm --filter @paddie/dashboard exec playwright install --with-deps chromium
+      - run: pnpm test:live

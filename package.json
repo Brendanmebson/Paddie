@@ -16,6 +16,7 @@
     "db:start": "supabase db start",
     "db:reset": "supabase db reset",
     "db:apply": "node scripts/db-apply.mjs",
+    "test:live": "pnpm --filter @paddie/tracker build && node apps/tracker/e2e/live.mjs",
     "test:db": "supabase test db"
   }
 }
