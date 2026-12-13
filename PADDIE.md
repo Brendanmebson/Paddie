@@ -20,9 +20,9 @@ This file is the full specification for PADDIE, a personal analytics platform th
 
 ## 2. Non-goals (for v1)
 
-- Session replay (video of user sessions). Listed as a Phase 8 stretch goal.
-- Ad network integrations (Google Ads import, Meta Ads import). Phase 8 stretch.
-- Native mobile SDKs. Web first. A React Native SDK is a Phase 8 stretch.
+- Session replay (video of user sessions). Listed as a Phase 9 stretch goal.
+- Ad network integrations (Google Ads import, Meta Ads import). Phase 9 stretch.
+- Native mobile SDKs. Web first. A React Native SDK is a Phase 9 stretch.
 - Multi-tenant SaaS billing. Design for it, do not build payments yet.
 
 ## 3. Tech stack
@@ -35,9 +35,11 @@ This file is the full specification for PADDIE, a personal analytics platform th
 | Auth (dashboard) | Supabase Auth, email magic link | Simple, single owner plus invited members later |
 | Ingest | Supabase Edge Function (Deno) `ingest` | Validates and writes events without exposing keys |
 | Tracker | Plain TypeScript compiled to one JS file, no dependencies | Tiny, fast, works on any site |
-| Scheduling | Supabase `pg_cron` | Rollups and cleanup inside the database |
+| Scheduling | Supabase `pg_cron`, with `pg_net` to call functions | Rollups, cleanup, uptime checks and service polling |
 | Hosting | Vercel (dashboard), Supabase (data and functions) | Free tier for building; check commercial-use terms before client work |
 | Testing | Vitest (unit), Playwright (end-to-end), pgTAP or SQL tests for RLS | Catches the bugs that matter here |
+
+All PADDIE tables live in the `paddie` Postgres schema (helpers in `paddie_private`), so the Supabase project can be shared with other apps. Where this file names a table, it means the one in that schema.
 
 Any dependency not listed above needs approval first.
 
@@ -58,6 +60,16 @@ Any dependency not listed above needs approval first.
 - The dashboard reads with the signed-in user's session. RLS limits each user to projects they own or are a member of.
 - Heavy queries read from **rollup tables** (hourly and daily aggregates), not raw events, so dashboards stay fast as data grows.
 
+### 4.1 Connections and monitoring
+
+```
+[GitHub, Vercel, Netlify] --signed webhook--> [Edge Function: hooks] ----> [Postgres: deployments, annotations]
+[Websites and APIs]       <----- ping ------- [Edge Function: monitor] --> [Postgres: uptime_checks]
+[Supabase, Railway, Render APIs] <-- read --- [Edge Function: monitor] --> [Postgres: service_metrics]
+```
+
+`pg_cron` triggers `monitor`. One run handles every check that is due.
+
 ## 5. Data model
 
 ### 5.1 Core tables
@@ -73,6 +85,11 @@ Any dependency not listed above needs approval first.
 - `dashboards`: id, project_id, name, layout (jsonb), is_default.
 - `alerts`: id, project_id, metric, threshold, comparator, channel (`email` | `webhook`), enabled.
 - `annotations`: id, project_id, date, text (for marking a deploy or a campaign on charts).
+- `connections`: id, project_id, provider (`github` | `vercel` | `netlify` | `supabase` | `railway` | `render`), external_id, secret_ref (points to the encrypted token or webhook secret), status, last_synced_at.
+- `deployments`: id, project_id, connection_id, external_id (unique per connection), status (`building` | `succeeded` | `failed` | `cancelled`), environment, commit_sha, branch, url, started_at, finished_at.
+- `monitors`: id, project_id, url, method, expected_status, interval_seconds (default 300), timeout_ms, enabled.
+- `uptime_checks`: id, monitor_id, checked_at, up, status_code, response_ms, error.
+- `service_metrics`: id, connection_id, metric, value, unit, recorded_at.
 - `rollup_hourly` and `rollup_daily`: pre-aggregated counts by project, date or hour, path, referrer, country, device, and event name.
 
 ### 5.2 Event types
@@ -185,18 +202,22 @@ Any dependency not listed above needs approval first.
 9. **Errors**
    - JavaScript errors grouped by message and source, with first seen, last seen, count, and affected sessions.
    - Failed form submissions.
-10. **Reports**
+10. **Monitoring** (Phase 8)
+    - Uptime: current status, uptime percentage, response time, and incident history per monitored URL.
+    - Deployments: history with status, branch, and commit. Failed builds stand out. Each one is marked on the charts.
+    - Services: database size, usage, and health for connected providers, with the time of the last reading.
+11. **Reports**
     - Saved reports, scheduled email reports (Phase 7), export to CSV.
     - Custom report builder: choose dimensions, metrics, filters, and a chart type.
-11. **Dashboards**
+12. **Dashboards**
     - Drag-and-drop widget dashboards, saved per project.
-12. **Alerts**
+13. **Alerts**
     - Threshold alerts on any metric, delivered by email or webhook.
-13. **Annotations**
+14. **Annotations**
     - Mark deploys, campaigns, and incidents on the timeline.
-14. **Settings**
+15. **Settings**
     - Project settings, install snippet, write keys (create, rotate, revoke), allowed origins, data retention, privacy and consent options, members and roles, data export, delete project data.
-15. **Admin** (only for the owner)
+16. **Admin** (only for the owner)
     - Ingest health, event volume per project, errors in the pipeline.
 
 ### 8.4 Global search
@@ -251,6 +272,14 @@ Any dependency not listed above needs approval first.
 - Content Security Policy on the dashboard. No inline scripts.
 - Audit log for write key creation, rotation, revocation, and member changes.
 - Dependency scanning in CI.
+
+### 10.1 Connections
+
+- Provider tokens and webhook secrets are encrypted at rest (Supabase Vault). The browser can write them but never read them back.
+- Ask for read-only, least-privilege tokens. Where a provider only issues full-access tokens, say so on the connect screen.
+- Verify every incoming webhook signature or secret before processing it. Ignore repeat deliveries.
+- Uptime checks accept only public `http` and `https` addresses. Block private and internal addresses, including after redirects.
+- Deleting a connection deletes its stored secret.
 
 ## 11. Performance targets
 
@@ -311,7 +340,13 @@ Any dependency not listed above needs approval first.
 - Custom report builder, saved reports, CSV and PNG export, drag-and-drop dashboards, threshold alerts by email and webhook, scheduled email reports.
 - **Done when:** an alert fires within 5 minutes of crossing its threshold, and a scheduled report arrives on time.
 
-### Phase 8: Stretch goals
+### Phase 8: Connections and monitoring
+- Deploy webhooks from GitHub, Vercel, and Netlify: deployments recorded, annotations created on the charts, alerts on failed builds. Vercel account webhooks need a Pro or Enterprise plan, so on Hobby take Vercel's deploy status from GitHub.
+- Uptime checks for any website or API, with response time, incident history, and down and recovered alerts.
+- Read-only API connections to Supabase, Railway, Render, and similar: database size, usage, and service health, where the provider offers them. Confirm what each API and plan allows before building its connector, and hide what it does not.
+- **Done when:** a test deploy appears as an annotation within 1 minute, a failed build raises an alert, an unsigned webhook is rejected, a monitored URL that goes down raises an alert after two failed checks, and at least one service connection shows its database size.
+
+### Phase 9: Stretch goals
 - Session replay (privacy-first, with masking by default), ad platform import, mobile SDK, team invitations, public shareable read-only dashboards, plan enforcement.
 
 ## 15. Testing requirements
@@ -332,7 +367,7 @@ Any dependency not listed above needs approval first.
 
 ## 17. Definition of done (whole project)
 
-- All Phase 0 to 7 acceptance criteria pass.
+- All Phase 0 to 8 acceptance criteria pass.
 - Tracker is under the size budget and passes tests on Chrome, Firefox, Safari, and Edge.
 - Dashboard works on mobile and desktop.
 - No secrets in the repository. No raw IP addresses in the database.

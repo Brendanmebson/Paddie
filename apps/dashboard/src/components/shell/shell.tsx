@@ -3,7 +3,6 @@
 import { Menu as MenuIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { BRAND_ICON } from "@/lib/sections";
 import { useDashboard } from "@/lib/state";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -12,6 +11,7 @@ import { AddProject } from "./add-project";
 import { DateRangePicker } from "./date-range";
 import { AccountMenu, Notifications } from "./menus";
 import { ProjectSelector } from "./project-selector";
+import { Logo } from "./logo";
 import { GlobalSearch } from "./search";
 import { SidebarNav } from "./sidebar";
 
@@ -19,9 +19,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const { href } = useDashboard();
   const brand = (
-    <Link href={href("/overview")} className="flex items-center gap-2 rounded-sm px-2 text-sm font-semibold tracking-wide">
-      <Icon icon={BRAND_ICON} className="text-accent" />
-      PADDIE
+    <Link href={href("/overview")} className="inline-flex rounded-sm px-2">
+      <Logo />
     </Link>
   );
 

@@ -6,6 +6,7 @@ import { dataSource } from "@/data";
 import type { Dashboard, MetricId, Widget, WidgetKind } from "@/data/types";
 import { cn } from "@/lib/cn";
 import { METRIC_IDS, METRICS } from "@/lib/format";
+import { METRIC_HUE, seriesStyle } from "@/lib/colors";
 import { useDashboard } from "@/lib/state";
 import { newId, useCollection } from "@/lib/use-collection";
 import { ChartPanel } from "../data/chart-panel";
@@ -182,7 +183,12 @@ function WidgetView({ widget }: { widget: Widget }) {
   );
 
   if (widget.kind === "metric") return <MetricStrip count={1} note={false} metrics={summary && [metricFrom(widget.metric, summary)]} />;
-  if (widget.kind === "trend") return <ChartPanel title={`${meta.label} over time`} data={chart} height={220} />;
+  if (widget.kind === "trend")
+    return (
+      <div className="contents" style={seriesStyle(METRIC_HUE[widget.metric])}>
+        <ChartPanel title={`${meta.label} over time`} data={chart} height={220} />
+      </div>
+    );
   if (widget.kind === "pages") return <PagesWidget />;
   if (widget.kind === "sources") return <SourcesWidget />;
   return <GoalsWidget />;

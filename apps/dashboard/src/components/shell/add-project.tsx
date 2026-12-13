@@ -54,7 +54,7 @@ export function AddProject() {
 
   return (
     <>
-      <Button size="icon" aria-label="Add project" title="Add project" onClick={() => close(true)}>
+      <Button variant="color" size="icon" aria-label="Add project" title="Add project" onClick={() => close(true)}>
         <Icon icon={Plus} />
       </Button>
       <Modal

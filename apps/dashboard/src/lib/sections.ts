@@ -1,8 +1,8 @@
+import type { Hue } from "./colors";
 import {
   Activity,
   Bell,
   Bug,
-  CircleGauge,
   FileText,
   Flag,
   Gauge,
@@ -18,14 +18,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type Section = { slug: string; label: string; icon: LucideIcon; anchors?: [id: string, label: string][]; filters?: boolean };
+export type Section = { slug: string; label: string; icon: LucideIcon; hue?: Hue; anchors?: [id: string, label: string][]; filters?: boolean };
 
 export const GROUPS: { label: string; sections: Section[] }[] = [
   {
     label: "Monitor",
     sections: [
-      { slug: "overview", label: "Overview", icon: LayoutDashboard, filters: true },
-      { slug: "realtime", label: "Realtime", icon: Activity },
+      { slug: "overview", hue: 1, label: "Overview", icon: LayoutDashboard, filters: true },
+      { slug: "realtime", hue: 3, label: "Realtime", icon: Activity },
     ],
   },
   {
@@ -33,6 +33,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
     sections: [
       {
         slug: "traffic",
+        hue: 4,
         label: "Traffic",
         icon: Waypoints,
         filters: true,
@@ -40,6 +41,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
       },
       {
         slug: "behavior",
+        hue: 2,
         label: "Behavior",
         icon: MousePointerClick,
         filters: true,
@@ -47,6 +49,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
       },
       {
         slug: "conversions",
+        hue: 6,
         label: "Conversions",
         icon: Target,
         filters: true,
@@ -54,6 +57,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
       },
       {
         slug: "audience",
+        hue: 5,
         label: "Audience",
         icon: Users,
         filters: true,
@@ -61,6 +65,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
       },
       {
         slug: "technology",
+        hue: 1,
         label: "Technology",
         icon: MonitorSmartphone,
         filters: true,
@@ -71,17 +76,17 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
   {
     label: "Health",
     sections: [
-      { slug: "performance", label: "Performance", icon: Gauge, filters: true, anchors: [["vitals", "Core Web Vitals"], ["slow", "Slowest pages"]] },
-      { slug: "errors", label: "Errors", icon: Bug, filters: true, anchors: [["js", "JavaScript errors"], ["failed-forms", "Failed forms"]] },
+      { slug: "performance", hue: 3, label: "Performance", icon: Gauge, filters: true, anchors: [["vitals", "Core Web Vitals"], ["slow", "Slowest pages"]] },
+      { slug: "errors", hue: 5, label: "Errors", icon: Bug, filters: true, anchors: [["js", "JavaScript errors"], ["failed-forms", "Failed forms"]] },
     ],
   },
   {
     label: "Workspace",
     sections: [
-      { slug: "reports", label: "Reports", icon: FileText, filters: true, anchors: [["builder", "Report builder"], ["saved", "Saved reports"]] },
-      { slug: "dashboards", label: "Dashboards", icon: LayoutGrid, filters: true },
-      { slug: "alerts", label: "Alerts", icon: Bell },
-      { slug: "annotations", label: "Annotations", icon: Flag },
+      { slug: "reports", hue: 4, label: "Reports", icon: FileText, filters: true, anchors: [["builder", "Report builder"], ["saved", "Saved reports"]] },
+      { slug: "dashboards", hue: 1, label: "Dashboards", icon: LayoutGrid, filters: true },
+      { slug: "alerts", hue: 2, label: "Alerts", icon: Bell },
+      { slug: "annotations", hue: 6, label: "Annotations", icon: Flag },
     ],
   },
   {
@@ -101,5 +106,3 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
 export const SECTIONS = GROUPS.flatMap((g) => g.sections);
 
 export const findSection = (slug: string) => SECTIONS.find((s) => s.slug === slug);
-
-export const BRAND_ICON = CircleGauge;

@@ -31,7 +31,7 @@ export function DateRangePicker() {
         }}
       >
         <PopoverTrigger asChild>
-          <Button aria-label={`Date range: ${PRESET_LABELS[preset]}`}>
+          <Button variant="color" aria-label={`Date range: ${PRESET_LABELS[preset]}`}>
             <Icon icon={CalendarDays} />
             <span className="hidden sm:inline">{preset === "custom" ? `${custom.from} to ${custom.to}` : PRESET_LABELS[preset]}</span>
             <Icon icon={ChevronDown} className="hidden text-text-3 sm:block" />

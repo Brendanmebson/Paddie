@@ -224,7 +224,7 @@ export function DataTable<Row>({ label, rows, columns, rowKey, onSelect, pageSiz
 export function BarCell({ share, children }: { share: number; children: ReactNode }) {
   return (
     <span className="relative inline-flex min-w-24 justify-end px-1">
-      <span aria-hidden className="absolute inset-y-0 right-0 rounded-sm bg-accent-soft" style={{ width: `${Math.max(2, share * 100)}%` }} />
+      <span aria-hidden className="absolute inset-y-0 right-0 rounded-sm bg-(--series)/20" style={{ width: `${Math.max(2, share * 100)}%` }} />
       <span className="num relative">{children}</span>
     </span>
   );

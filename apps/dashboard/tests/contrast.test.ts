@@ -50,3 +50,11 @@ describe.each(Object.entries(themes))("%s theme contrast (WCAG 2.1 AA)", (_name,
     (name) => expect(ratio(t[name]!, t.surface!)).toBeGreaterThanOrEqual(3),
   );
 });
+
+describe("solid fills", () => {
+  const names = [1, 2, 3, 4, 5, 6].map((n) => `solid-${n}`).concat("solid-neutral", "positive-solid", "negative-solid", "warning-solid");
+
+  it.each(names)("white text on %s reaches 4.5:1", (name) => {
+    expect(ratio(themes.light["on-solid"]!, themes.light[name]!)).toBeGreaterThanOrEqual(4.5);
+  });
+});

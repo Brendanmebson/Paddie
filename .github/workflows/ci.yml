@@ -20,3 +20,21 @@ jobs:
       # The end-to-end run builds the dashboard before starting it.
       - run: pnpm test:e2e
       - run: pnpm audit --audit-level high
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm seed 2
+      # Starting the database applies every migration to an empty one, then loads the seed.
+      - run: pnpm db:start
+      - run: pnpm test:db

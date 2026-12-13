@@ -40,7 +40,7 @@ export function FilterBar() {
     <div className="flex flex-wrap items-center gap-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button size="sm">
+          <Button variant="color" size="sm" className="px-3">
             <Icon icon={ListFilter} />
             Filter
           </Button>

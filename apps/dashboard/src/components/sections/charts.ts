@@ -1,5 +1,6 @@
 import type { BreakdownRow } from "@/data/source";
 import type { Annotation } from "@/data/types";
+import { categoryHue } from "@/lib/colors";
 import { bucketIndex } from "@/lib/aggregate";
 import { dayKey, formatBucket, isPartial, type Granularity } from "@/lib/dates";
 import { formatValue, type ValueKind } from "@/lib/format";
@@ -50,7 +51,7 @@ export function trendChart(input: TrendInput): ChartData {
     ]),
     legend: previous
       ? [
-          { label: name, color: "var(--accent)" },
+          { label: name, color: "var(--series)" },
           { label: previousName, color: "var(--compare)", dashed: true },
         ]
       : undefined,
@@ -83,9 +84,9 @@ export function trendChart(input: TrendInput): ChartData {
           symbol: "circle",
           symbolSize: 8,
           showSymbol: values.length === 1,
-          lineStyle: { width: 2, color: t.accent },
-          itemStyle: { color: t.accent, borderColor: t.surface, borderWidth: 2 },
-          areaStyle: { color: t.accent, opacity: 0.08 },
+          lineStyle: { width: 2, color: t.series },
+          itemStyle: { color: t.series, borderColor: t.surface, borderWidth: 2 },
+          areaStyle: { color: t.series, opacity: 0.08 },
           markLine: {
             silent: true,
             symbol: "none",
@@ -114,8 +115,8 @@ export function trendChart(input: TrendInput): ChartData {
                 symbol: "circle",
                 symbolSize: 8,
                 showSymbol: false,
-                lineStyle: { width: 2, type: "dotted", color: t.accent },
-                itemStyle: { color: t.accent },
+                lineStyle: { width: 2, type: "dotted", color: t.series },
+                itemStyle: { color: t.series },
               },
             ]
           : []),
@@ -147,7 +148,7 @@ export function columnChart(labels: string[], series: { name: string; values: nu
         stack: stacked ? "all" : undefined,
         barMaxWidth: 24,
         itemStyle: {
-          color: series.length > 1 ? t[`chart-${(i + 1) as 1}`] : t.accent,
+          color: series.length > 1 ? t[`chart-${(i + 1) as 1}`] : t.series,
           borderRadius: stacked && i < series.length - 1 ? 0 : [4, 4, 0, 0],
           borderColor: t.surface,
           borderWidth: stacked ? 1 : 0,
@@ -166,7 +167,7 @@ export function rankChart(category: string, measure: string, rows: { label: stri
     rows: rows.map((r) => [r.label, r.value, ...(compare ? [r.previous ?? null] : [])]),
     legend: compare
       ? [
-          { label: measure, color: "var(--accent)" },
+          { label: measure, color: rows.some((r) => categoryHue(r.label) !== undefined) ? "var(--text-3)" : "var(--series)" },
           { label: "Comparison period", color: "var(--compare)" },
         ]
       : undefined,
@@ -183,9 +184,12 @@ export function rankChart(category: string, measure: string, rows: { label: stri
         {
           type: "bar",
           name: measure,
-          data: reversed.map((r) => r.value),
+          data: reversed.map((r) => {
+            const hue = categoryHue(r.label);
+            return hue === undefined ? r.value : { value: r.value, itemStyle: { color: hue === 0 ? t["text-3"] : t[`chart-${hue}`] } };
+          }),
           barMaxWidth: 14,
-          itemStyle: { color: t.accent, borderRadius: [0, 4, 4, 0] },
+          itemStyle: { color: t.series, borderRadius: [0, 4, 4, 0] },
           label: { show: true, position: "right", color: t["text-2"], fontSize: 11, formatter: (p: { value: number }) => formatValue(p.value, kind) },
         },
       ],

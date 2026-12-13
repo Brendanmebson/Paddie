@@ -51,11 +51,11 @@ export function EmptyState({ icon, title, children, action }: { icon: LucideIcon
 
 export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "positive" | "negative" | "warning" | "accent"; children: ReactNode }) {
   const tones = {
-    neutral: "bg-surface-3 text-text-2",
-    positive: "bg-positive-soft text-positive",
-    negative: "bg-negative-soft text-negative",
-    warning: "bg-warning-soft text-warning",
-    accent: "bg-accent-soft text-accent",
+    neutral: "bg-solid-neutral",
+    positive: "bg-positive-solid",
+    negative: "bg-negative-solid",
+    warning: "bg-warning-solid",
+    accent: "bg-(--solid-1)",
   };
-  return <span className={cn("inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-medium", tones[tone])}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-on-solid", tones[tone])}>{children}</span>;
 }

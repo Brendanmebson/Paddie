@@ -67,7 +67,7 @@ export function Behavior() {
             data: graph.nodes,
             links: graph.links,
             label: { color: t["text-2"], fontSize: 11, formatter: (p: { name: string }) => clean(p.name) },
-            itemStyle: { color: t.accent, borderWidth: 0 },
+            itemStyle: { color: t.series, borderWidth: 0 },
             lineStyle: { color: t["text-3"], opacity: 0.18, curveness: 0.5 },
           },
         ],

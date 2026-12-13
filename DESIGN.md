@@ -21,7 +21,7 @@ A tool a developer can put in front of client data. Dense, quiet and predictable
 | Navigation | Icon rail (B), two sidebars (D), top tabs (C), one labelled sidebar (A) | One labelled sidebar | Fifteen sections need names. Icon rails make people guess, and top tabs do not fit. |
 | Separation | Shadows (A, D) or borders (B) | 1px borders | Borders read the same in both themes; shadows vanish on dark. Shadow is kept for things that float. |
 | Corners | 16 to 24px (A, C, D) or small (B) | 8px panels, 6px controls, 4px chips | Small radii keep dense tables tidy. |
-| Accent | Orange (A), blue (B), violet (C), crimson (D) | Steel blue | It cannot be mistaken for the positive or negative colours. |
+| Accent | Orange (A), blue (B), violet (C), crimson (D) | Steel blue for controls, six hues for data | Buttons and focus stay one colour. Data is colour-coded so pages are easy to tell apart. |
 | Change indicator | Filled pill (C, D) or coloured text (A) | Text with arrow | Six filled pills in a row would outshout the values. |
 | Chart style | Gradient area (C) or plain line (A) | 2px line with a flat 8% fill | No decorative gradients. |
 | Theme | Light (A, B, D) or dark (C) | Both, following the system | Each set of values is chosen separately, not inverted. |
@@ -39,7 +39,15 @@ Tokens live in `apps/dashboard/src/app/tokens.css`. Components use the token nam
 
 Rules:
 
-- One accent: primary buttons, the active section, focus rings and the current period in charts.
+- One accent for controls: primary buttons, switches, links and focus rings.
+- Data uses six validated hues. Each keeps one meaning wherever it appears:
+  - Metrics: visitors violet, sessions blue, pageviews teal, bounce rate orange, session length rose, conversions gold.
+  - Categories: channels, devices and main browsers have fixed hues. Unassigned is grey.
+  - Sections: the sidebar icon and any chart without its own metric or category use the section's hue. Settings and Admin stay neutral.
+- A container sets `--series`, and its sparklines, charts and table bars follow it. The mappings live in `apps/dashboard/src/lib/colors.ts`.
+- Text and backgrounds stay neutral. Colour never fills a whole panel.
+- Solid fills are used sparingly: headline change pills, status badges, the selected segment and a few rounded buttons.
+- Projects show their favicon. Company logos for referrers, browsers and systems are fetched through `/logo/[id]`, from a fixed list of addresses.
 - Comparison period: grey, dashed. It is context, not a second series.
 - Semantic colours never stand alone. Changes carry an arrow and hidden "better" or "worse" text; ratings carry an icon and a word.
 - A change is green when it is good, not when it is up. A falling bounce rate is green.

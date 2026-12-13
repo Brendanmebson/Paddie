@@ -1,8 +1,8 @@
 // Starting goals, funnels, reports and other saved items for the demo projects.
-import { DAY, dayKey } from "@/lib/dates";
+import { DAY, dayKey } from "../../lib/dates.ts";
 import type { CollectionName, Collections } from "../types";
 import type { Profile } from "./catalog";
-import { random } from "./generate";
+import { random } from "./generate.ts";
 
 export function writeKey(seed: string): string {
   const r = random(seed);

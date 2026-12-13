@@ -2,9 +2,11 @@
 
 import { useEffect, type ComponentType } from "react";
 import { dataSource } from "@/data";
+import { seriesStyle } from "@/lib/colors";
 import { findSection } from "@/lib/sections";
 import { useDashboard } from "@/lib/state";
 import { useData } from "@/lib/use-data";
+import { ProjectIcon } from "../data/project-icon";
 import { NoEvents } from "../data/install-snippet";
 import { FilterBar } from "../shell/filter-bar";
 import { Skeleton } from "../ui/panel";
@@ -66,11 +68,16 @@ export function SectionView({ slug }: { slug: string }) {
   const waiting = installed && !installed.received && !WORKS_WITHOUT_EVENTS.has(slug);
 
   return (
-    <>
+    <div className="contents" style={seriesStyle(section.hue)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold tracking-tight">
           {section.label}
-          {project && slug !== "admin" && <span className="ml-2 text-sm font-normal text-text-3">{project.domain}</span>}
+          {project && slug !== "admin" && (
+            <span className="ml-3 inline-flex items-center gap-1.5 align-middle text-sm font-normal text-text-3">
+              <ProjectIcon project={project} />
+              {project.domain}
+            </span>
+          )}
         </h1>
         {slug === "overview" && installed?.received && <LiveVisitors />}
       </div>
@@ -85,6 +92,6 @@ export function SectionView({ slug }: { slug: string }) {
       ) : (
         <View />
       )}
-    </>
+    </div>
   );
 }

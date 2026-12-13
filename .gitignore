@@ -4,7 +4,8 @@ node_modules/
 .env.local
 test-results/
 playwright-report/
-seed-output/
+supabase/seed.sql
 next-env.d.ts
 *.tsbuildinfo
 .DS_Store
+seed-output/

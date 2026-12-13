@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { MetricId } from "@/data/types";
+import { METRIC_HUE, seriesStyle, type Hue } from "@/lib/colors";
 import { completeSeries } from "@/lib/dates";
 import { change, formatExact, METRICS, type ValueKind } from "@/lib/format";
 import { useDashboard } from "@/lib/state";
@@ -18,6 +19,7 @@ export type Metric = {
   higherIsBetter?: boolean;
   /** Section that explains the number. */
   to?: string;
+  hue?: Hue;
 };
 
 export function metricFrom(
@@ -34,6 +36,7 @@ export function metricFrom(
     previous: summary.previousTotals?.[id] ?? null,
     series: completeSeries(summary.starts, summary.series.map((t) => t[id])),
     to,
+    hue: METRIC_HUE[id],
   };
 }
 
@@ -61,7 +64,7 @@ export function MetricStrip({ metrics, loading, count = 4, note = true }: { metr
     <div>
       <dl className={wrapper}>
         {metrics.map((m) => (
-          <div key={m.label} data-metric={m.label} className="relative flex flex-col gap-1 bg-surface p-3 has-[a:hover]:bg-surface-2">
+          <div key={m.label} data-metric={m.label} style={seriesStyle(m.hue)} className="relative flex flex-col gap-1 bg-surface p-3 shadow-[inset_0_3px_0_var(--series)] has-[a:hover]:bg-surface-2">
             <dt className="text-xs font-medium text-text-3">
               {m.to ? (
                 <Link
@@ -80,7 +83,7 @@ export function MetricStrip({ metrics, loading, count = 4, note = true }: { metr
             </dd>
             {m.previous !== undefined && (
               <dd>
-                <Delta ratio={change(m.value, m.previous)} higherIsBetter={m.higherIsBetter} />
+                <Delta pill ratio={change(m.value, m.previous)} higherIsBetter={m.higherIsBetter} />
               </dd>
             )}
             {m.series && (

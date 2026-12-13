@@ -14,9 +14,9 @@ const TOKENS = [
   "negative", "positive", "warning", "grid", "axis", "compare", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "chart-6",
 ] as const;
 
-export type Tokens = Record<(typeof TOKENS)[number], string> & { font: string; motion: boolean };
+export type Tokens = Record<(typeof TOKENS)[number], string> & { font: string; motion: boolean; series: string };
 
-function readTokens(): Tokens {
+function readTokens(): Omit<Tokens, "series"> {
   const style = getComputedStyle(document.documentElement);
   return {
     ...(Object.fromEntries(TOKENS.map((t) => [t, style.getPropertyValue(`--${t}`).trim()])) as Record<(typeof TOKENS)[number], string>),
@@ -26,8 +26,8 @@ function readTokens(): Tokens {
 }
 
 /** Canvas cannot use CSS variables, so re-read them when the theme or motion preference changes. */
-function useTokens(): Tokens | null {
-  const [tokens, setTokens] = useState<Tokens | null>(null);
+function useTokens() {
+  const [tokens, setTokens] = useState<Omit<Tokens, "series"> | null>(null);
   useEffect(() => {
     const update = () => setTokens(readTokens());
     update();
@@ -110,7 +110,10 @@ export function EChart({
   }, [chartRef]);
 
   useEffect(() => {
-    if (tokens) instance.current?.setOption(option(tokens), { notMerge: true });
+    if (!tokens) return;
+    // Read from the chart itself, so an enclosing container can set its colour.
+    const series = getComputedStyle(element.current!).getPropertyValue("--series").trim();
+    instance.current?.setOption(option({ ...tokens, series }), { notMerge: true });
   }, [tokens, option]);
 
   return <div ref={element} role="img" aria-label={label} style={{ height }} className="w-full" />;

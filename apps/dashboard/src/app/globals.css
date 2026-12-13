@@ -34,6 +34,11 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-chart-6: var(--chart-6);
+  --color-solid-neutral: var(--solid-neutral);
+  --color-positive-solid: var(--positive-solid);
+  --color-negative-solid: var(--negative-solid);
+  --color-warning-solid: var(--warning-solid);
+  --color-on-solid: var(--on-solid);
 }
 
 @theme inline {
@@ -52,6 +57,12 @@
 }
 
 @layer base {
+  /* The hue of whatever is being charted. Containers override it; see lib/colors.ts. */
+  :root {
+    --series: var(--chart-1);
+    --series-solid: var(--solid-1);
+  }
+
   * {
     border-color: var(--border);
   }

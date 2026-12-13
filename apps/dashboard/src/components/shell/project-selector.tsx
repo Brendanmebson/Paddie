@@ -6,15 +6,10 @@ import { useEffect, useState } from "react";
 import { dataSource } from "@/data";
 import { useDashboard } from "@/lib/state";
 import { useData } from "@/lib/use-data";
+import { ProjectIcon } from "../data/project-icon";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/overlay";
-
-const Favicon = ({ name }: { name: string }) => (
-  <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-surface-3 text-xs font-semibold text-text-2">
-    {name.charAt(0).toUpperCase()}
-  </span>
-);
 
 function Live({ value }: { value: number }) {
   return (
@@ -50,7 +45,7 @@ export function ProjectSelector() {
       <PopoverTrigger asChild>
         <Button variant="ghost" className="w-full justify-between px-2 text-text" aria-label={`Project: ${name}. Change project.`}>
           <span className="flex min-w-0 items-center gap-2">
-            {project ? <Favicon name={project.name} /> : <Icon icon={Layers} />}
+            {project ? <ProjectIcon project={project} /> : <Icon icon={Layers} />}
             <span className="truncate text-base font-semibold">{name}</span>
           </span>
           <Icon icon={ChevronsUpDown} className="text-text-3" />
@@ -72,7 +67,7 @@ export function ProjectSelector() {
             </Command.Item>
             {projects?.map((p) => (
               <Command.Item key={p.id} value={`${p.name} ${p.domain}`} onSelect={() => choose(p.id)} className={item}>
-                <Favicon name={p.name} />
+                <ProjectIcon project={p} />
                 <span className="min-w-0">
                   <span className="block truncate">{p.name}</span>
                   <span className="block truncate text-xs text-text-3">{p.domain}</span>

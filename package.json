@@ -12,6 +12,10 @@
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @paddie/dashboard test:e2e",
     "screenshots": "pnpm --filter @paddie/dashboard screenshots",
-    "seed": "pnpm --filter @paddie/dashboard seed"
+    "seed": "pnpm --filter @paddie/dashboard seed",
+    "db:start": "supabase db start",
+    "db:reset": "supabase db reset",
+    "db:apply": "node scripts/db-apply.mjs",
+    "test:db": "supabase test db"
   }
 }

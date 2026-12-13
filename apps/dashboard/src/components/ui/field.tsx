@@ -81,14 +81,14 @@ export function Segmented<T extends string>({
   onChange: (next: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-md border border-border bg-surface-2 p-0.5">
+    <div role="group" aria-label={label} className="inline-flex rounded-full border border-border bg-surface-2 p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className="rounded-sm px-2 py-0.5 text-xs font-medium text-text-3 hover:text-text aria-pressed:bg-surface aria-pressed:text-text aria-pressed:ring-1 aria-pressed:ring-border"
+          className="rounded-full px-2.5 py-0.5 text-xs font-medium text-text-3 hover:text-text aria-pressed:bg-(--series-solid) aria-pressed:text-on-solid"
         >
           {o.label}
         </button>

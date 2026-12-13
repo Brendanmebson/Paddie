@@ -52,7 +52,7 @@ export function Audience() {
         xAxis: { ...categoryAxis(t, weeks), position: "top", axisLine: { show: false } },
         yAxis: { ...categoryAxis(t, labels), inverse: true, axisLine: { show: false } },
         // Week 0 is always 100%, so the scale is set by the weeks after it.
-        visualMap: { show: false, min: 0, max: 20, dimension: 2, inRange: { color: [t["surface-2"], t["accent-soft"], t.accent] } },
+        visualMap: { show: false, min: 0, max: 20, dimension: 2, inRange: { color: [t["surface-2"], t.series] } },
         series: [
           {
             type: "heatmap",

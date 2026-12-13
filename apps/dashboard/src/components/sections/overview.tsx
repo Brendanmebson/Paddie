@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dataSource } from "@/data";
 import type { MetricId } from "@/data/types";
+import { METRIC_HUE, seriesStyle } from "@/lib/colors";
 import { change, METRICS } from "@/lib/format";
 import { useDashboard } from "@/lib/state";
 import { useRecentAlerts } from "@/lib/use-alerts";
@@ -12,6 +13,7 @@ import { useCollection } from "@/lib/use-collection";
 import { useData } from "@/lib/use-data";
 import { ChartPanel } from "../data/chart-panel";
 import { DataTable } from "../data/data-table";
+import { ProjectIcon } from "../data/project-icon";
 import { MetricStrip, metricFrom } from "../data/metric-strip";
 import { Delta, Num } from "../data/num";
 import { Segmented } from "../ui/field";
@@ -78,12 +80,14 @@ export function Overview() {
         count={6}
         metrics={summary && HEADLINE.map((id) => metricFrom(id, summary, id === "conversionRate" ? "/conversions" : id === "users" || id === "avgDuration" ? "/audience" : id === "pageviews" ? "/behavior" : "/traffic"))}
       />
-      <ChartPanel
-        title={`${METRICS[metric].label} over time`}
-        data={trend}
-        height={280}
-        actions={<Segmented label="Charted metric" value={metric} onChange={setMetric} options={CHARTED.map((id) => ({ value: id, label: METRICS[id].label }))} />}
-      />
+      <div style={seriesStyle(METRIC_HUE[metric])}>
+        <ChartPanel
+          title={`${METRICS[metric].label} over time`}
+          data={trend}
+          height={280}
+          actions={<Segmented label="Charted metric" value={metric} onChange={setMetric} options={CHARTED.map((id) => ({ value: id, label: METRICS[id].label }))} />}
+        />
+      </div>
       {projectId === "all" && <ProjectBreakdown />}
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Top pages" actions={<MoreLink to={href("/behavior")} label="All pages" />}>
@@ -173,7 +177,16 @@ function ProjectBreakdown() {
         onSelect={(r) => update({ project: r.project.id })}
         sortBy={1}
         columns={[
-          { header: "Project", value: (r) => r.project.name },
+          {
+            header: "Project",
+            value: (r) => r.project.name,
+            cell: (r) => (
+              <span className="inline-flex items-center gap-2">
+                <ProjectIcon project={r.project} />
+                {r.project.name}
+              </span>
+            ),
+          },
           { header: "Sessions", numeric: true, value: (r) => r.summary.totals.sessions, cell: (r) => <Num value={r.summary.totals.sessions} /> },
           { header: "Change", numeric: true, value: (r) => change(r.summary.totals.sessions, r.summary.previousTotals?.sessions) ?? Number.NaN, cell: (r) => <Delta ratio={change(r.summary.totals.sessions, r.summary.previousTotals?.sessions)} /> },
           { header: "Visitors", numeric: true, value: (r) => r.summary.totals.users, cell: (r) => <Num value={r.summary.totals.users} /> },
@@ -186,7 +199,7 @@ function ProjectBreakdown() {
 
 export function MoreLink({ to, label }: { to: string; label: string }) {
   return (
-    <Link href={to} className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-accent hover:underline">
+    <Link href={to} className="inline-flex items-center gap-1 rounded-full bg-(--series-solid) px-2.5 py-1 text-xs font-semibold text-on-solid hover:brightness-110">
       {label}
       <Icon icon={ArrowRight} />
     </Link>

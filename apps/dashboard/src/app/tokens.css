@@ -23,12 +23,24 @@
   --grid: #e8eaee;
   --axis: #c3c8d0;
   --compare: #8b93a1;
-  --chart-1: #2f6fc4;
-  --chart-2: #c4661f;
-  --chart-3: #0f8a7e;
-  --chart-4: #8a57b8;
-  --chart-5: #b3456d;
-  --chart-6: #6b7a2a;
+  --chart-1: #2a6ccf;
+  --chart-2: #cc5f14;
+  --chart-3: #00917c;
+  --chart-4: #8250c4;
+  --chart-5: #c43d70;
+  --chart-6: #8a7300;
+  /* Opaque fills for pills and buttons. Dark enough for white text, so both themes share them. */
+  --solid-1: #2563c4;
+  --solid-2: #b4500c;
+  --solid-3: #00786a;
+  --solid-4: #7445b5;
+  --solid-5: #b83265;
+  --solid-6: #7a6500;
+  --solid-neutral: #5f6672;
+  --positive-solid: #1c6e48;
+  --negative-solid: #a93b39;
+  --warning-solid: #7d5a06;
+  --on-solid: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -56,12 +68,12 @@
     --grid: #252a32;
     --axis: #434a56;
     --compare: #737b89;
-    --chart-1: #4b8bdb;
-    --chart-2: #cf7a34;
-    --chart-3: #1f9e90;
-    --chart-4: #a274cc;
-    --chart-5: #cf5f88;
-    --chart-6: #8c9b3c;
+    --chart-1: #4a8fe0;
+    --chart-2: #d5772c;
+    --chart-3: #10a58f;
+    --chart-4: #9d7ae0;
+    --chart-5: #dd5578;
+    --chart-6: #a68d1f;
   }
 }
 
@@ -89,10 +101,10 @@
   --grid: #252a32;
   --axis: #434a56;
   --compare: #737b89;
-  --chart-1: #4b8bdb;
-  --chart-2: #cf7a34;
-  --chart-3: #1f9e90;
-  --chart-4: #a274cc;
-  --chart-5: #cf5f88;
-  --chart-6: #8c9b3c;
+  --chart-1: #4a8fe0;
+  --chart-2: #d5772c;
+  --chart-3: #10a58f;
+  --chart-4: #9d7ae0;
+  --chart-5: #dd5578;
+  --chart-6: #a68d1f;
 }

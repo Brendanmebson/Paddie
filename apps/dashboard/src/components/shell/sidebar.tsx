@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
+import { hueVar, tint } from "@/lib/colors";
 import { GROUPS } from "@/lib/sections";
 import { useDashboard } from "@/lib/state";
 import { Icon } from "../ui/icon";
@@ -41,10 +42,14 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                         aria-current={active ? "page" : undefined}
                         className={cn(
                           "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-                          active ? "bg-accent-soft font-semibold text-accent" : "text-text-2 hover:bg-surface-3 hover:text-text",
+                          active ? "font-semibold text-text" : "text-text-2 hover:bg-surface-3 hover:text-text",
+                          active && !section.hue && "bg-surface-3",
                         )}
+                        style={active && section.hue ? { backgroundColor: tint(hueVar(section.hue)) } : undefined}
                       >
-                        <Icon icon={section.icon} />
+                        <span className="inline-flex" style={section.hue && { color: hueVar(section.hue) }}>
+                          <Icon icon={section.icon} />
+                        </span>
                         {section.label}
                       </Link>
                       {active && section.anchors && (

@@ -61,7 +61,7 @@ export function Performance() {
                 </div>
               ))
             : data.vitals.map((v) => (
-                <button key={v.name} type="button" aria-pressed={v.name === vital} onClick={() => setVital(v.name)} className="flex flex-col items-start gap-1.5 bg-surface p-3 text-left hover:bg-surface-2 aria-pressed:shadow-[inset_0_2px_0_var(--accent)]">
+                <button key={v.name} type="button" aria-pressed={v.name === vital} onClick={() => setVital(v.name)} className="flex flex-col items-start gap-1.5 bg-surface p-3 text-left hover:bg-surface-2 aria-pressed:shadow-[inset_0_3px_0_var(--series)]">
                   <span className="text-xs font-medium text-text-3" title={NAMES[v.name]}>
                     {v.name}
                     <span className="sr-only">, {NAMES[v.name]}</span> · p75

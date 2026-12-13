@@ -11,10 +11,11 @@ import { useCollection } from "@/lib/use-collection";
 import { useData } from "@/lib/use-data";
 import { Num } from "../data/num";
 import { Button } from "../ui/button";
+import { ProjectIcon } from "../data/project-icon";
 import { Icon } from "../ui/icon";
 import { Modal } from "../ui/overlay";
 
-type Result = { id: string; group: string; label: string; hint?: string; icon: LucideIcon; href: string };
+type Result = { id: string; group: string; label: string; hint?: string; icon: LucideIcon; href: string; mark?: React.ReactNode };
 
 const RECENT = "paddie.search.recent";
 const PINNED = "paddie.search.pinned";
@@ -79,7 +80,7 @@ function Palette({ close }: { close: () => void }) {
 
   const results: Result[] = [
     { id: "project:all", group: "Projects", label: "All projects", icon: Layers, href: href("/overview", { project: "all" }) },
-    ...(projects ?? []).map((p) => ({ id: `project:${p.id}`, group: "Projects", label: p.name, hint: p.domain, icon: Layers, href: href("/overview", { project: p.id }) })),
+    ...(projects ?? []).map((p) => ({ id: `project:${p.id}`, group: "Projects", label: p.name, hint: p.domain, icon: Layers, mark: <ProjectIcon project={p} />, href: href("/overview", { project: p.id }) })),
     ...SECTIONS.map((s) => ({ id: `section:${s.slug}`, group: "Sections", label: s.label, icon: s.icon, href: href(`/${s.slug}`) })),
     ...SECTIONS.flatMap((s) =>
       (s.anchors ?? []).map(([id, label]) => ({
@@ -186,7 +187,7 @@ function Palette({ close }: { close: () => void }) {
                   onSelect={() => go(r)}
                   className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm data-[selected=true]:bg-surface-3"
                 >
-                  <Icon icon={r.icon} className="text-text-3" />
+                  {r.mark ?? <Icon icon={r.icon} className="text-text-3" />}
                   <span className="truncate">{r.label}</span>
                   {r.hint && <span className="ml-auto truncate text-xs text-text-3">{r.hint}</span>}
                 </Command.Item>

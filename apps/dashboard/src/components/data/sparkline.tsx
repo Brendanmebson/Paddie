@@ -8,7 +8,8 @@ export function Sparkline({ values, label }: { values: number[]; label: string }
   const path = points.map((v, i) => at(v, i).map((n) => n.toFixed(2)).join(",")).join(" ");
   return (
     <svg viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label={label} className="h-7 w-full overflow-visible">
-      <polyline points={path} fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <polygon points={`0,28 ${path} 100,28`} fill="var(--series)" fillOpacity="0.12" />
+      <polyline points={path} fill="none" stroke="var(--series)" strokeWidth="1.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
