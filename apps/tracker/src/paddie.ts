@@ -6,6 +6,10 @@
   const HEARTBEAT = 15_000;
   const IDLE = 60_000;
   const EXPIRY = 30 * 60_000;
+  // Elements that do something when clicked. Text is only read from the ones whose text is a label.
+  const CONTROLS = "[data-track],a[href],button,input,select,textarea,summary,label,[role=button]";
+  const LABELLED = "a,button,summary,label,[role=button]";
+  const TYPED = "input,textarea,select,[contenteditable]";
   const FILES = /\.(pdf|zip|rar|7z|gz|dmg|exe|msi|apk|csv|xlsx?|docx?|pptx?|txt|mp3|mp4|mov|avi|epub)$/i;
 
   const script = document.currentScript as HTMLScriptElement | null;
@@ -118,6 +122,10 @@
   let url = location.href;
   let left = true;
 
+  // How far down the current page has been seen: 0, 25, 50, 75 or 100 percent.
+  let depth = 0;
+  let measuring = 0;
+
   const pageview = (referrer = "") => {
     if (!enabled()) return;
     if (!session || Date.now() - lastActive > EXPIRY) {
@@ -128,8 +136,9 @@
     settle();
     path = location.pathname;
     url = location.href;
-    pageMs = unsent = 0;
+    pageMs = unsent = depth = 0;
     left = false;
+    measureSoon();
     const query = new URLSearchParams(location.search);
     const utm: Record<string, string> = {};
     for (const name of ["source", "medium", "campaign", "term", "content"]) {
@@ -158,6 +167,61 @@
     touch();
     push({ type, at: Date.now(), path, ...extra });
   };
+
+  const scrolled = () => {
+    measuring = 0;
+    if (left) return;
+    const seen = ((scrollY + innerHeight + 1) / document.documentElement.scrollHeight) * 100;
+    const reached = Math.min(100, Math.floor(seen / 25) * 25);
+    // One event for the furthest mark, however many were passed at once.
+    if (reached > depth) send("scroll", { props: { depth: (depth = reached) } });
+  };
+  // A new page is measured once it has had time to fill, or a short page would read as fully seen.
+  const measureSoon = () => {
+    const later = () => setTimeout(scrolled, 1000);
+    if (document.readyState === "complete") later();
+    else addEventListener("load", later, { once: true });
+  };
+  addEventListener("scroll", () => (measuring ||= window.setTimeout(scrolled, 200)), { passive: true });
+
+  const autoClicks = flag("data-auto-clicks", true);
+  const recordClick = (event: MouseEvent) => {
+    const target = event.target as Element | null;
+    if (!target?.closest || target.closest("[data-track-ignore]")) return;
+    const control = target.closest(CONTROLS);
+    const element = control ?? target;
+    const track = target.closest("[data-track]")?.getAttribute("data-track");
+    if (!autoClicks && !track) return;
+
+    const tag = element.tagName.toLowerCase();
+    // Never anything a visitor could have typed or chosen.
+    const typed = element.closest("[contenteditable]") || element.querySelector(TYPED);
+    let text = "";
+    if (element.matches("input[type=button],input[type=submit],input[type=reset]")) text = (element as HTMLInputElement).value;
+    else if (element.matches(LABELLED) && !typed) text = element.textContent ?? "";
+    text = text.replace(/\s+/g, " ").trim().slice(0, 80);
+    const link = element.closest("a[href]") as HTMLAnchorElement | null;
+    // A click made from the keyboard has no position.
+    const at = event.detail > 0 && {
+      x: Math.round((event.pageX / document.documentElement.scrollWidth) * 1000),
+      y: Math.round(event.pageY),
+      h: document.documentElement.scrollHeight,
+    };
+    send("click", {
+      name: track || text || (element.id ? `${tag}#${element.id}` : tag),
+      props: {
+        tag,
+        ...(element.id && { id: element.id }),
+        ...(text && { text }),
+        ...(track && { track }),
+        // Without the query, and no mail or phone links: both can name a person.
+        ...(link && /^https?:$/.test(link.protocol) && { href: `${link.origin}${link.pathname}` }),
+        ...at,
+      },
+    });
+  };
+  // Added before the link listener, so that leaving through a link sends both together.
+  addEventListener("click", recordClick, true);
 
   const onInput = () => {
     settle();

@@ -28,7 +28,7 @@ export type BreakdownRow = { key: string; totals: Totals; previous: Totals | nul
 
 export type EventRow = { name: string; kind: string; count: number; users: number; series: number[] };
 export type CountRow = { name: string; detail: string; count: number; sessions: number };
-export type ClickPoint = { x: number; y: number; name: string };
+export type ClickPoint = { x: number; y: number; name: string; /** Height of the page the click was made on. */ pageHeight?: number };
 export type PathGraph = { nodes: { name: string }[]; links: { source: string; target: string; value: number }[] };
 export type GoalResult = { goal: Goal; conversions: number; rate: number; value: number; previousRate: number | null; series: number[] };
 export type FormRow = { form: string; success: number; failure: number };

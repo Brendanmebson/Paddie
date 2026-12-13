@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeRealtime, mergeRows, toPage, toTotals, type ReportRow } from "@/data/supabase/map";
+import { mergeCounts, mergeEvents, mergeRealtime, mergeRows, toPage, toPathGraph, toTotals, type ReportRow } from "@/data/supabase/map";
 
 const row = (over: Partial<ReportRow> = {}): ReportRow => ({
   bucket: 0, key: "", users: 3, sessions: 4, pageviews: 5, bounces: 2, duration_ms: 77000, entrances: 0, exits: 0, ...over,
@@ -31,4 +31,19 @@ it("combines live figures from several projects", () => {
   const both = mergeRealtime([one, one]);
   expect(both).toMatchObject({ activeNow: 2, perMinute: [{ at: 1, pageviews: 2 }], pages: [{ path: "/", views: 2, visitors: 2 }] });
   expect(both.countries).toEqual([{ name: "Ghana", visitors: 2 }]);
+});
+
+it("adds up the same element or event across projects", () => {
+  const click = { name: "Buy", detail: "/", count: 2, sessions: 1 };
+  expect(mergeCounts([click, click])).toEqual([{ name: "Buy", detail: "/", count: 4, sessions: 2 }]);
+  const event = { name: "signup", kind: "custom", count: 1, users: 1, series: [0, 1] };
+  expect(mergeEvents([event, event])[0]).toMatchObject({ count: 2, users: 2, series: [0, 2] });
+});
+
+it("draws the busiest pages before and after, and adds up the rest", () => {
+  const rows = ["/a", "/b", "/c", "/d", "/e", "/f", "/g"].map((path, i) => ({ side: "after" as const, path, count: 10 - i }));
+  const graph = toPathGraph([...rows, { side: "before", path: "Entrance", count: 3 }], "/");
+  expect(graph.links).toHaveLength(7);
+  expect(graph.links.at(-1)).toMatchObject({ source: "/", target: "Other pages\u0001next", value: 9 });
+  expect(graph.links[0]).toEqual({ source: "Entrance\u0001prev", target: "/", value: 3 });
 });

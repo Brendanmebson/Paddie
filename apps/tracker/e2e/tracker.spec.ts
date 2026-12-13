@@ -14,7 +14,7 @@ const HTML = `<!doctype html><title>Home</title>
 <a id="file" href="/guide.pdf">File</a>
 <a id="ignored" data-track-ignore href="http://other.test/">Ignored</a>`;
 
-async function open(page: Page, init?: () => void, path = "/") {
+async function open(page: Page, init?: () => void, path = "/", html = HTML) {
   const sent: Sent[] = [];
   await page.clock.install({ time: new Date("2026-12-13T10:00:00Z") });
   await page.addInitScript(() => {
@@ -39,13 +39,15 @@ async function open(page: Page, init?: () => void, path = "/") {
       return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
     }
     if (url.pathname === "/paddie.js") return route.fulfill({ contentType: "text/javascript", body: tracker });
-    return route.fulfill({ contentType: "text/html", body: HTML });
+    return route.fulfill({ contentType: "text/html", body: html });
   });
   await page.goto(`http://site.test${path}`);
   return sent;
 }
 
-const events = (sent: Sent[]) => sent.flatMap((b) => b.events);
+const all = (sent: Sent[]) => sent.flatMap((b) => b.events);
+// Clicks and scrolling have their own tests below.
+const events = (sent: Sent[]) => all(sent).filter((e) => e.type !== "scroll" && e.type !== "click");
 const visible = (page: Page, value: "visible" | "hidden") => page.evaluate((v) => (window as never as { setVisibility: (v: string) => void }).setVisibility(v), value);
 const wait = async (page: Page, ms: number) => {
   await page.clock.runFor(ms);
@@ -114,7 +116,7 @@ test("starts a new session after 30 idle minutes", async ({ page }) => {
   await wait(page, 2000);
   const last = sent.at(-1)!;
   expect(last.session).not.toBe(first);
-  expect(last.events.some((e) => e.type === "pageview")).toBe(true);
+  expect(all(sent.filter((b) => b.session === last.session)).some((e) => e.type === "pageview")).toBe(true);
 });
 
 test("sends nothing after opting out, until opting back in", async ({ page }) => {
@@ -146,3 +148,74 @@ for (const [name, init] of [
     expect(sent).toEqual([]);
   });
 }
+
+// A page with everything at a known place, so that positions can be checked exactly.
+const KNOWN = `<!doctype html><title>Known</title>
+<style>body{margin:0;height:4000px;width:100%}*{box-sizing:border-box}
+#tagged,#plain,#space,#name,#mail,#skip,#card{position:absolute;left:100px;width:200px;height:40px;margin:0;padding:0;border:0}
+#tagged{top:100px}#plain{top:200px}#space{top:300px}#name{top:400px}#mail{top:500px}#skip{top:600px}#card{top:700px}</style>
+<button id="tagged" data-track="signup-button">Sign <b>up</b></button>
+<button id="plain">  Buy
+  now </button>
+<p id="space">Private note for a visitor</p>
+<input id="name" value="what the visitor typed">
+<a id="mail" href="mailto:someone@example.test">Write to us</a>
+<button id="skip" data-track-ignore>Ignored</button>
+<div id="card" data-track="card"><textarea>typed text</textarea></div>
+<script src="/paddie.js" data-key="pk_live_test" data-api="http://api.test/ingest"></script>`;
+
+const clicks = (sent: Sent[]) => all(sent).filter((e) => e.type === "click") as (Sent["events"][number] & { name: string })[];
+
+test("records clicks on tagged and untagged elements, never what was typed", async ({ page }) => {
+  const sent = await open(page, undefined, "/", KNOWN);
+  await wait(page, 1000);
+  for (const id of ["#tagged", "#plain", "#space", "#name", "#mail", "#skip"]) await page.click(id);
+  await page.click("#card textarea");
+  await wait(page, 3000);
+  expect(clicks(sent).map((e) => e.name)).toEqual(["signup-button", "Buy now", "p#space", "input#name", "Write to us", "card"]);
+  expect(clicks(sent)[0]?.props).toMatchObject({ tag: "button", id: "tagged", track: "signup-button", text: "Sign up" });
+  expect(clicks(sent)[5]?.props).toMatchObject({ tag: "textarea", track: "card" });
+  const everything = JSON.stringify(sent);
+  for (const secret of ["visitor typed", "typed text", "Private note", "someone@example.test"]) expect(everything).not.toContain(secret);
+});
+
+test("places clicks where they happened on the page", async ({ page }) => {
+  const sent = await open(page, undefined, "/", KNOWN);
+  await wait(page, 1000);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  await page.click("#tagged", { position: { x: 100, y: 20 } });
+  await page.click("#plain", { position: { x: 0, y: 0 } });
+  await page.evaluate(() => scrollTo(0, 500));
+  await page.click("#card", { position: { x: 190, y: 5 } });
+  await wait(page, 3000);
+  const at = clicks(sent).map((e) => [e.props?.x, e.props?.y, e.props?.h]);
+  expect(at[0]).toEqual([Math.round((200 / width) * 1000), 120, 4000]);
+  expect(at[1]).toEqual([Math.round((100 / width) * 1000), 200, 4000]);
+  // Measured from the top of the page, not of the window.
+  expect(at[2]?.[1]).toBe(705);
+});
+
+test("with auto clicks off, records only tagged elements", async ({ page }) => {
+  const sent = await open(page, undefined, "/", KNOWN.replace("data-api", 'data-auto-clicks="false" data-api'));
+  await wait(page, 1000);
+  for (const id of ["#plain", "#tagged"]) await page.click(id);
+  await wait(page, 3000);
+  expect(clicks(sent).map((e) => e.name)).toEqual(["signup-button"]);
+});
+
+test("reports how far down each page was seen", async ({ page }) => {
+  const sent = await open(page, undefined, "/", KNOWN);
+  const depths = () => all(sent).filter((e) => e.type === "scroll").map((e) => e.props?.depth);
+  const scrollTo = async (y: number) => {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await wait(page, 1500);
+  };
+  await page.setViewportSize({ width: 1000, height: 1000 });
+  await wait(page, 2500);
+  expect(depths()).toEqual([25]);
+  await scrollTo(1000);
+  await scrollTo(3000);
+  await scrollTo(0);
+  expect(depths()).toEqual([25, 50, 100]);
+});

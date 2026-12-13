@@ -45,6 +45,19 @@ const visit = (session, paths, referrer_host = null) =>
   });
 assert.equal(await visit("first", ["/", "/pricing"]), "ok");
 assert.equal(await visit("second", ["/"], "google.com"), "ok");
+// The first visitor also clicks a tagged button and scrolls halfway down.
+const later = (type, name, properties) => ({ type, name, path: "/", at: new Date().toISOString(), properties });
+assert.equal(
+  await call("/rest/v1/rpc/ingest", {
+    p_key: key.write_key,
+    p_origin: origin,
+    p_session: `first-${run}`,
+    p_visitor: null,
+    p_client: {},
+    p_events: [later("click", "signup-button", { x: 156, y: 120, h: 4000 }), later("scroll", null, { depth: 50 })],
+  }),
+  "ok",
+);
 
 const port = 3200;
 const base = `http://localhost:${port}`;
@@ -94,11 +107,18 @@ try {
   await page.getByTestId("active-now").getByText("2", { exact: true }).waitFor();
 
   // Sections from later phases must not show the demo's figures.
-  await page.goto(`${base}/behavior?project=${project.id}`);
-  await page.getByText("Arrives in Phase 3").waitFor();
+  await page.goto(`${base}/conversions?project=${project.id}`);
+  await page.getByText("Arrives in Phase 4").waitFor();
+
+  await page.goto(`${base}/behavior?project=${project.id}&range=today`);
+  await page.getByRole("cell", { name: "signup-button" }).first().waitFor();
+  // The heatmap's table view lists the exact positions.
+  await page.getByRole("button", { name: "Show Click heatmap as a table" }).click();
+  const heatmap = page.getByRole("region", { name: "Click heatmap data" });
+  assert.deepEqual(await heatmap.locator("tbody tr").first().locator("th, td").allInnerTexts(), ["signup-button", "156", "120"]);
 
   assert.deepEqual(problems, []);
-  console.log("Live dashboard test passed: sign in, figures for a known dataset, traffic, realtime.");
+  console.log("Live dashboard test passed: sign in, figures for a known dataset, traffic, realtime, behavior.");
 } finally {
   await browser?.close();
   server.kill();

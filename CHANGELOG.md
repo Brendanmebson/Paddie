@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Phase 3: Behavior
+
+Added
+
+- The tracker records clicks, with their position, and how far down each page was seen. 3.6 KB gzipped.
+- The Behavior section reads real data: pages, path exploration, site search, events, clicked elements, click heatmap, scroll depth, outbound links and downloads.
+- `data-track`, `data-track-ignore` and `data-auto-clicks`.
+- 14 pgTAP tests for a known page, browser tests for what a click records and where, and unit tests for the joining of projects.
+
+Different from PADDIE.md
+
+- The heatmap plots positions on a plain outline. Taking a snapshot of another site's page needs a screenshot service.
+- Positions are shown for one kind of device at a time, as layouts differ.
+- Click text is read only from buttons, links and labels, so that page content and typed text are never stored.
+
+Checked
+
+- All 14 tracker browser tests, unit tests, lint and typecheck pass locally.
+- The 14 behavior tests pass on the hosted Postgres, run inside a transaction that was rolled back.
+- Not run locally, for lack of disk space: the build, the demo browser tests and the signed-in browser test. CI runs all three.
+
 ### Phase 2: Core dashboard
 
 Added

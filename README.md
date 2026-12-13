@@ -6,7 +6,7 @@
 
 Self-hosted analytics for every website and app you own. The full specification is in [PADDIE.md](PADDIE.md) and the design decisions are in [DESIGN.md](DESIGN.md).
 
-The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime and Traffic from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
+The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic and Behavior from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
 
 ## Run it
 
@@ -69,7 +69,13 @@ Then sign in and use the **+** button to add a project. It shows the snippet and
         data-api="https://<ref>.supabase.co/functions/v1/paddie-ingest"></script>
 ```
 
-The tracker sends page views, visible time on page, in-page navigation, outbound links and downloads. It exposes `paddie.track`, `pageview`, `identify`, `optOut` and `optIn`, honours Do Not Track and Global Privacy Control, and ignores automated browsers.
+The tracker sends page views, visible time on page, in-page navigation, clicks, scroll depth, outbound links and downloads.
+
+- Name a click with `data-track="signup-button"`. Add `data-track-ignore` to leave an element out, or `data-auto-clicks="false"` on the script to record only named ones.
+- Text is read only from buttons, links and labels, never from form fields or other content.
+- Report site searches with `paddie.track("search", { term })` to see them under Site search.
+
+ It exposes `paddie.track`, `pageview`, `identify`, `optOut` and `optIn`, honours Do Not Track and Global Privacy Control, and ignores automated browsers.
 
 ## Database
 

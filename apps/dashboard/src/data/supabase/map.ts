@@ -1,6 +1,6 @@
 // Turns database rows into the shapes the interface uses. No network here, so it can be unit tested.
 import type { PageStats, Totals } from "@/lib/aggregate";
-import type { Realtime } from "../source";
+import type { CountRow, EventRow, PathGraph, Realtime } from "../source";
 import type { Project } from "../types";
 
 export type ReportRow = {
@@ -100,4 +100,52 @@ export function mergeRealtime(list: readonly Realtime[]): Realtime {
     countries: addUp(list.flatMap((r) => r.countries), "name", ["visitors"]).sort((a, b) => b.visitors - a.visitors),
     feed: list.flatMap((r) => r.feed).sort((a, b) => b.at - a.at).slice(0, 40),
   };
+}
+
+export function mergeCounts(rows: readonly CountRow[]): CountRow[] {
+  const merged = new Map<string, CountRow>();
+  for (const row of rows) {
+    const id = `${row.name}\u0000${row.detail}`;
+    const into = merged.get(id);
+    if (!into) merged.set(id, { ...row });
+    else {
+      into.count += row.count;
+      into.sessions += row.sessions;
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.count - a.count);
+}
+
+export function mergeEvents(rows: readonly EventRow[]): EventRow[] {
+  const merged = new Map<string, EventRow>();
+  for (const row of rows) {
+    const id = `${row.name}\u0000${row.kind}`;
+    const into = merged.get(id);
+    if (!into) merged.set(id, { ...row, series: [...row.series] });
+    else {
+      into.count += row.count;
+      into.users += row.users;
+      into.series = into.series.map((value, i) => value + (row.series[i] ?? 0));
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.count - a.count);
+}
+
+export type PathRow = { side: "before" | "after"; path: string; count: number };
+
+/** The five busiest pages on each side of one page, with the rest added together. */
+export function toPathGraph(rows: readonly PathRow[], path: string): PathGraph {
+  const top = (side: PathRow["side"]) => {
+    const totals = new Map<string, number>();
+    for (const r of rows) if (r.side === side) totals.set(r.path, (totals.get(r.path) ?? 0) + r.count);
+    const sorted = [...totals].sort((a, b) => b[1] - a[1]);
+    const rest = sorted.slice(5).reduce((sum, [, count]) => sum + count, 0);
+    return rest ? [...sorted.slice(0, 5), ["Other pages", rest] as [string, number]] : sorted;
+  };
+  // Sankey nodes must be unique, so the two sides carry a suffix that labels strip off.
+  const links = [
+    ...top("before").map(([name, value]) => ({ source: `${name}\u0001prev`, target: path, value })),
+    ...top("after").map(([name, value]) => ({ source: path, target: `${name}\u0001next`, value })),
+  ];
+  return { nodes: [...new Set(links.flatMap((l) => [l.source, l.target]))].map((name) => ({ name })), links };
 }

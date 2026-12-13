@@ -29,7 +29,7 @@ const HEADLINE: MetricId[] = ["users", "sessions", "pageviews", "bounceRate", "a
 const CHARTED: MetricId[] = LIVE ? ["sessions", "users", "pageviews"] : ["sessions", "users", "pageviews", "conversions"];
 // Where each headline figure is explained. Live data only has the Traffic report so far.
 const DETAIL: Partial<Record<MetricId, string>> = LIVE
-  ? { users: "/traffic", sessions: "/traffic", bounceRate: "/traffic" }
+  ? { users: "/traffic", sessions: "/traffic", pageviews: "/behavior", bounceRate: "/traffic" }
   : { users: "/audience", sessions: "/traffic", pageviews: "/behavior", bounceRate: "/traffic", avgDuration: "/audience", conversionRate: "/conversions" };
 
 export function LiveVisitors() {
@@ -97,7 +97,7 @@ export function Overview() {
       </div>
       {projectId === "all" && <ProjectBreakdown />}
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Top pages" actions={LIVE ? undefined : <MoreLink to={href("/behavior")} label="All pages" />}>
+        <Panel title="Top pages" actions={<MoreLink to={href("/behavior")} label="All pages" />}>
           <DataTable
             label="Top pages"
             searchable={false}

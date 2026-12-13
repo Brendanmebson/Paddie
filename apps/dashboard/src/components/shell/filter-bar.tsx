@@ -50,7 +50,7 @@ export function FilterBar() {
           <Field label="Dimension">
             {(p) => (
               <Select {...p} value={dimension} onChange={(e) => setDimension(e.target.value as keyof Filters)}>
-                {FILTER_KEYS.filter((k) => !LIVE || (k !== "event" && k !== "plan")).map((k) => (
+                {FILTER_KEYS.filter((k) => !LIVE || k !== "plan").map((k) => (
                   <option key={k} value={k}>
                     {LABELS[k]}
                   </option>
