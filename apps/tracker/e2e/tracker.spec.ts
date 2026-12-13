@@ -4,6 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 type Sent = { session: string; events: { type: string; path: string; delta?: number; props?: Record<string, unknown>; utm?: object }[] };
 
+// Pinned, so the result does not depend on the machine's own zone (CI runs on UTC).
+test.use({ timezoneId: "Africa/Lagos" });
+
 const tracker = readFileSync(new URL("../../dashboard/public/paddie.js", import.meta.url), "utf8");
 const HTML = `<!doctype html><title>Home</title>
 <script src="/paddie.js" data-key="pk_live_test" data-api="http://api.test/ingest"></script>
@@ -55,7 +58,7 @@ test("sends a page view with its campaign, within a second", async ({ page }) =>
   const sent = await open(page, undefined, "/pricing?utm_source=news&x=1");
   await wait(page, 1000);
   expect(events(sent)).toMatchObject([{ type: "pageview", path: "/pricing", utm: { source: "news" } }]);
-  expect((sent[0] as unknown as { timezone: string }).timezone).toContain("/");
+  expect((sent[0] as unknown as { timezone: string }).timezone).toBe("Africa/Lagos");
 });
 
 test("counts only visible time when the tab is switched", async ({ page }) => {
