@@ -1,0 +1,17 @@
+{
+  "name": "paddie",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "dev": "pnpm --filter @paddie/dashboard dev",
+    "build": "pnpm --filter @paddie/dashboard build",
+    "start": "pnpm --filter @paddie/dashboard start",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @paddie/dashboard test:e2e",
+    "screenshots": "pnpm --filter @paddie/dashboard screenshots",
+    "seed": "pnpm --filter @paddie/dashboard seed"
+  }
+}

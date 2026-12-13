@@ -1,0 +1,98 @@
+/* Colour tokens. tests/contrast.test.ts reads this file, so keep one declaration per line. */
+:root {
+  color-scheme: light;
+  --bg: #f3f4f6;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --surface-3: #eceef2;
+  --border: #e1e4e9;
+  --border-strong: #848c99;
+  --text: #171b21;
+  --text-2: #454c57;
+  --text-3: #5f6672;
+  --accent: #2f5da8;
+  --accent-hover: #274e8e;
+  --accent-soft: #e8eef8;
+  --on-accent: #ffffff;
+  --positive: #1c6e48;
+  --positive-soft: #e4f2ea;
+  --negative: #a93b39;
+  --negative-soft: #f8e8e7;
+  --warning: #7d5a06;
+  --warning-soft: #f7efd9;
+  --grid: #e8eaee;
+  --axis: #c3c8d0;
+  --compare: #8b93a1;
+  --chart-1: #2f6fc4;
+  --chart-2: #c4661f;
+  --chart-3: #0f8a7e;
+  --chart-4: #8a57b8;
+  --chart-5: #b3456d;
+  --chart-6: #6b7a2a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1014;
+    --surface: #15181d;
+    --surface-2: #1b1f25;
+    --surface-3: #242932;
+    --border: #2a2f38;
+    --border-strong: #666e7b;
+    --text: #e9ebee;
+    --text-2: #bcc2cb;
+    --text-3: #949ba7;
+    --accent: #80a7e3;
+    --accent-hover: #9bbbea;
+    --accent-soft: #1d2a40;
+    --on-accent: #0c1524;
+    --positive: #66c295;
+    --positive-soft: #15291f;
+    --negative: #e88a85;
+    --negative-soft: #33191a;
+    --warning: #d6ad54;
+    --warning-soft: #2e2510;
+    --grid: #252a32;
+    --axis: #434a56;
+    --compare: #737b89;
+    --chart-1: #4b8bdb;
+    --chart-2: #cf7a34;
+    --chart-3: #1f9e90;
+    --chart-4: #a274cc;
+    --chart-5: #cf5f88;
+    --chart-6: #8c9b3c;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1014;
+  --surface: #15181d;
+  --surface-2: #1b1f25;
+  --surface-3: #242932;
+  --border: #2a2f38;
+  --border-strong: #666e7b;
+  --text: #e9ebee;
+  --text-2: #bcc2cb;
+  --text-3: #949ba7;
+  --accent: #80a7e3;
+  --accent-hover: #9bbbea;
+  --accent-soft: #1d2a40;
+  --on-accent: #0c1524;
+  --positive: #66c295;
+  --positive-soft: #15291f;
+  --negative: #e88a85;
+  --negative-soft: #33191a;
+  --warning: #d6ad54;
+  --warning-soft: #2e2510;
+  --grid: #252a32;
+  --axis: #434a56;
+  --compare: #737b89;
+  --chart-1: #4b8bdb;
+  --chart-2: #cf7a34;
+  --chart-3: #1f9e90;
+  --chart-4: #a274cc;
+  --chart-5: #cf5f88;
+  --chart-6: #8c9b3c;
+}

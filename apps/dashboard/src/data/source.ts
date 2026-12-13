@@ -1,0 +1,122 @@
+import type { VitalName } from "@paddie/shared";
+import type { Cell } from "@/lib/csv";
+import type { CompareMode, Granularity } from "@/lib/dates";
+import type { CohortRow, PageStats, Totals } from "@/lib/aggregate";
+import type {
+  CollectionName,
+  Collections,
+  DimensionId,
+  Funnel,
+  Goal,
+  NewProject,
+  Project,
+  Query,
+  Session,
+} from "./types";
+
+export type Summary = {
+  granularity: Granularity;
+  starts: number[];
+  totals: Totals;
+  series: Totals[];
+  /** Null when comparison is impossible, for example before the first retained day. */
+  previousTotals: Totals | null;
+  previousSeries: Totals[] | null;
+};
+
+export type BreakdownRow = { key: string; totals: Totals; previous: Totals | null };
+
+export type EventRow = { name: string; kind: string; count: number; users: number; series: number[] };
+export type CountRow = { name: string; detail: string; count: number; sessions: number };
+export type ClickPoint = { x: number; y: number; name: string };
+export type PathGraph = { nodes: { name: string }[]; links: { source: string; target: string; value: number }[] };
+export type GoalResult = { goal: Goal; conversions: number; rate: number; value: number; previousRate: number | null; series: number[] };
+export type FormRow = { form: string; success: number; failure: number };
+export type ErrorGroup = {
+  id: string;
+  message: string;
+  source: string;
+  count: number;
+  sessions: number;
+  firstSeen: number;
+  lastSeen: number;
+  series: number[];
+};
+export type VitalResult = {
+  name: VitalName;
+  p75: number;
+  p95: number;
+  previousP75: number | null;
+  distribution: { good: number; needsImprovement: number; poor: number };
+  series: number[];
+};
+export type SlowPage = { path: string; samples: number; p75: number; p95: number };
+export type Audience = {
+  durationBuckets: { label: string; sessions: number }[];
+  frequency: { label: string; visitors: number }[];
+  returningVisitors: number;
+  firstTimeOnly: number;
+};
+export type Retention = { cohorts: CohortRow[]; day1: number | null; day7: number | null; day30: number | null };
+export type FeedItem = { id: string; at: number; type: string; name: string; path: string; country: string; device: string };
+export type Realtime = {
+  activeNow: number;
+  perMinute: { at: number; pageviews: number }[];
+  pages: { path: string; visitors: number; views: number }[];
+  events: { name: string; count: number }[];
+  countries: { name: string; visitors: number }[];
+  feed: FeedItem[];
+};
+export type SearchIndex = { paths: string[]; events: string[] };
+export type FilterOptions = Record<"country" | "device" | "browser" | "channel" | "campaign" | "path" | "event" | "plan", string[]>;
+export type ProjectHealth = {
+  projectId: string;
+  name: string;
+  events24h: number;
+  series: number[];
+  lastEventAt: number | null;
+  rejected24h: number;
+};
+export type Admin = { hours: number[]; projects: ProjectHealth[]; errors: { at: number; projectId: string; reason: string }[] };
+export type ExportData = { header: string[]; rows: Cell[][] };
+
+/**
+ * The only route the interface uses to reach data. Replacing the seed implementation with a
+ * Supabase one means writing another object of this type and exporting it from `./index`.
+ */
+export type DataSource = {
+  listProjects(): Promise<Project[]>;
+  createProject(input: NewProject): Promise<Project>;
+  updateProject(id: string, patch: Partial<Project>): Promise<void>;
+  deleteProjectData(id: string): Promise<void>;
+  verifyInstallation(id: string): Promise<{ received: boolean }>;
+  liveVisitors(): Promise<Record<string, number>>;
+
+  summary(query: Query, compare: CompareMode): Promise<Summary>;
+  breakdown(query: Query, dimension: DimensionId, compare: CompareMode): Promise<BreakdownRow[]>;
+  pages(query: Query): Promise<PageStats[]>;
+  events(query: Query): Promise<{ starts: number[]; granularity: Granularity; rows: EventRow[] }>;
+  clicks(query: Query): Promise<CountRow[]>;
+  clickMap(query: Query, path: string): Promise<ClickPoint[]>;
+  scrollDepth(query: Query, path?: string): Promise<{ depth: number; share: number }[]>;
+  links(query: Query, kind: "outbound" | "download" | "search"): Promise<CountRow[]>;
+  pathGraph(query: Query, path: string): Promise<PathGraph>;
+  goals(query: Query, compare: CompareMode): Promise<{ starts: number[]; granularity: Granularity; results: GoalResult[] }>;
+  funnel(query: Query, steps: Funnel["steps"]): Promise<number[]>;
+  forms(query: Query): Promise<FormRow[]>;
+  audience(query: Query): Promise<Audience>;
+  retention(query: Query): Promise<Retention>;
+  journeys(query: Query): Promise<Session[]>;
+  realtime(projectId: string): Promise<Realtime>;
+  vitals(query: Query, compare: CompareMode): Promise<{ starts: number[]; granularity: Granularity; vitals: VitalResult[] }>;
+  slowPages(query: Query, vital: VitalName): Promise<SlowPage[]>;
+  errors(query: Query): Promise<{ starts: number[]; granularity: Granularity; groups: ErrorGroup[] }>;
+  searchIndex(projectId: string): Promise<SearchIndex>;
+  filterOptions(query: Query): Promise<FilterOptions>;
+  admin(): Promise<Admin>;
+  exportData(projectId: string): Promise<ExportData>;
+
+  list<C extends CollectionName>(collection: C, projectId: string): Promise<Collections[C][]>;
+  save<C extends CollectionName>(collection: C, item: Collections[C]): Promise<void>;
+  remove(collection: CollectionName, id: string): Promise<void>;
+};
