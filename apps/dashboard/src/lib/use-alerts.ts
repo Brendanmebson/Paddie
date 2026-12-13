@@ -3,6 +3,7 @@
 import { dataSource } from "@/data";
 import { DAY, startOfDay } from "./dates";
 import { formatValue, METRICS } from "./format";
+import { LIVE } from "@/lib/supabase/env";
 import { useDashboard } from "./state";
 import { useData } from "./use-data";
 
@@ -12,7 +13,8 @@ export type TriggeredAlert = { id: string; text: string };
 export function useRecentAlerts(): TriggeredAlert[] | undefined {
   const { projectId, timezone, currency, version } = useDashboard();
   return useData(
-    projectId ? `triggered|${projectId}` : null,
+    // Alerts arrive in Phase 7.
+    projectId && !LIVE ? `triggered|${projectId}` : null,
     async () => {
       const to = startOfDay(Date.now(), timezone);
       const [rules, summary] = await Promise.all([

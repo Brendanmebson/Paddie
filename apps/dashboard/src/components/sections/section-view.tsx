@@ -5,11 +5,12 @@ import { dataSource } from "@/data";
 import { seriesStyle } from "@/lib/colors";
 import { findSection } from "@/lib/sections";
 import { useDashboard } from "@/lib/state";
+import { LIVE } from "@/lib/supabase/env";
 import { useData } from "@/lib/use-data";
 import { ProjectIcon } from "../data/project-icon";
-import { NoEvents } from "../data/install-snippet";
+import { InstallSnippet, NoEvents } from "../data/install-snippet";
 import { FilterBar } from "../shell/filter-bar";
-import { Skeleton } from "../ui/panel";
+import { EmptyState, Panel, Skeleton } from "../ui/panel";
 import { Admin } from "./admin";
 import { Alerts } from "./alerts";
 import { Annotations } from "./annotations";
@@ -47,8 +48,14 @@ const VIEWS: Record<string, ComponentType> = {
 /** Sections that have something to show before the first event arrives. */
 const WORKS_WITHOUT_EVENTS = new Set(["settings", "admin", "alerts", "annotations"]);
 
+/** Sections that read real data so far. The rest say when they arrive rather than show made-up figures. */
+const READY = new Set(["overview", "realtime", "traffic"]);
+const ARRIVES: Record<string, number> = {
+  behavior: 3, conversions: 4, annotations: 4, audience: 5, technology: 5, performance: 6, errors: 6, reports: 7, dashboards: 7, alerts: 7,
+};
+
 export function SectionView({ slug }: { slug: string }) {
-  const { project, projectId, version } = useDashboard();
+  const { project, projects, projectId, version, invalidate } = useDashboard();
   const section = findSection(slug)!;
   const View = VIEWS[slug]!;
   const installed = useData(
@@ -65,7 +72,15 @@ export function SectionView({ slug }: { slug: string }) {
     return () => clearTimeout(timer);
   }, [installed, slug]);
 
-  const waiting = installed && !installed.received && !WORKS_WITHOUT_EVENTS.has(slug);
+  const later = LIVE && !READY.has(slug);
+  const waiting = installed && !installed.received && !later && !WORKS_WITHOUT_EVENTS.has(slug);
+
+  // Look again while the first event is still on its way.
+  useEffect(() => {
+    if (!LIVE || !waiting) return;
+    const timer = setInterval(invalidate, 5_000);
+    return () => clearInterval(timer);
+  }, [waiting, invalidate]);
 
   return (
     <div className="contents" style={seriesStyle(section.hue)}>
@@ -81,8 +96,21 @@ export function SectionView({ slug }: { slug: string }) {
         </h1>
         {slug === "overview" && installed?.received && <LiveVisitors />}
       </div>
-      {section.filters && installed?.received && <FilterBar />}
-      {!installed ? (
+      {section.filters && !later && installed?.received && <FilterBar />}
+      {projects?.length === 0 ? (
+        <Panel title="No projects yet">
+          <EmptyState icon={section.icon} title="Add your first project">
+            Use the + button at the top to add a website, then paste its snippet into the site.
+          </EmptyState>
+        </Panel>
+      ) : later ? (
+        <Panel title={section.label}>
+          <EmptyState icon={section.icon} title={ARRIVES[slug] ? `Arrives in Phase ${ARRIVES[slug]}` : "Arrives in a later phase"}>
+            This section does not read your data yet.
+          </EmptyState>
+          {slug === "settings" && project && <InstallSnippet projectId={project.id} />}
+        </Panel>
+      ) : !installed ? (
         <div className="flex flex-col gap-4" aria-busy="true" aria-label={`Loading ${section.label}`}>
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-72 w-full" />

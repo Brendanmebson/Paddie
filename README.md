@@ -6,7 +6,7 @@
 
 Self-hosted analytics for every website and app you own. The full specification is in [PADDIE.md](PADDIE.md) and the design decisions are in [DESIGN.md](DESIGN.md).
 
-This repository currently holds the dashboard interface running on demo data. The database schema and access rules are in `supabase/`, but the dashboard does not use them yet. The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record real traffic. There is no sign-in yet, so the dashboard cannot show it.
+The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime and Traffic from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
 
 ## Run it
 
@@ -24,33 +24,42 @@ pnpm dev          # http://localhost:3000
 pnpm lint
 pnpm typecheck
 pnpm test         # unit tests, including colour contrast
-pnpm test:e2e     # Playwright smoke tests (uses installed Chrome outside CI)
+pnpm test:e2e     # Playwright smoke tests on the demo (uses installed Chrome outside CI)
+pnpm test:live    # tracker and signed-in dashboard against a local Supabase
 pnpm screenshots  # writes docs/screenshots
 ```
 
 ## Data
 
-All data access goes through the `DataSource` type in `apps/dashboard/src/data/source.ts`. `apps/dashboard/src/data/index.ts` picks the implementation; today it is the deterministic demo source in `data/seed`. Projects you add and settings you change are stored in your browser's local storage.
+All data access goes through the `DataSource` type in `apps/dashboard/src/data/source.ts`. `apps/dashboard/src/data/index.ts` picks the implementation: `data/supabase` when Supabase is configured, otherwise the deterministic demo in `data/seed`, which keeps your changes in the browser's local storage.
+
+Figures come from hourly and daily rollups (`supabase/migrations`), which are brought up to date when a report is read and every five minutes if `pg_cron` is installed. Filtered views are computed from raw data.
+
+- **Visitors** are counted per browser tab session unless the site sets `data-returning-users="true"`.
+- **Bounce** is a session with one page view that lasted under 10 seconds.
+
+## Signing in
+
+Sign-in is by email link. The dashboard never creates accounts, so the account must already exist in Supabase Auth (Authentication > Users > Add user).
+
+1. Under Authentication > URL Configuration, add `http://localhost:3000/auth/callback` (and your hosted address) to the redirect URLs. Add to the list; on a shared project, leave the Site URL alone.
+2. Open the dashboard, enter your email, and open the link in the same browser.
+
+Supabase's built-in email service only sends a few messages an hour. Any account in the Supabase project can sign in, but sees only the projects it owns or belongs to, and can create projects only if listed in `paddie.creators`.
 
 ## Collecting data
 
 1. Apply the database changes (`pnpm db:apply`, below) and add `paddie` under Project Settings > Data API > Exposed schemas.
 2. Deploy the function: `supabase functions deploy paddie-ingest --no-verify-jwt --use-api --project-ref <ref>`.
-3. In the SQL editor, approve your account and create a project. Use your own values:
+3. In the SQL editor, approve your account:
 
 ```sql
 insert into paddie.creators (user_id)
 select id from auth.users where email = 'you@example.com'
 on conflict do nothing;
-
-with p as (
-  insert into paddie.projects (owner_id, name, slug, primary_domain, allowed_origins)
-  select user_id, 'My site', 'my-site', 'example.com', array['https://example.com']
-  from paddie.creators limit 1
-  returning id
-)
-insert into paddie.project_keys (project_id) select id from p returning write_key;
 ```
+
+Then sign in and use the **+** button to add a project. It shows the snippet and checks for the first event.
 
 4. Host `apps/dashboard/public/paddie.js` (built by `pnpm --filter @paddie/tracker build`) and add to the site:
 

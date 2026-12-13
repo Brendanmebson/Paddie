@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { dataSource } from "@/data";
 import type { DimensionId } from "@/data/types";
 import { useDashboard } from "@/lib/state";
+import { LIVE } from "@/lib/supabase/env";
 import { ChartPanel } from "../data/chart-panel";
 import { MetricStrip, metricFrom } from "../data/metric-strip";
 import { Segmented } from "../ui/field";
@@ -42,13 +43,15 @@ export function Traffic() {
           <BreakdownTable label="Channels" heading="Channel" rows={channels} onSelect={(channel) => update({ filters: { ...query.filters, channel } })} />
         </Panel>
       </section>
-      <section id="referrers" aria-label="Referrers and search" className="grid gap-4 xl:grid-cols-2">
+      <section id="referrers" aria-label="Referrers and search" className={LIVE ? "grid gap-4" : "grid gap-4 xl:grid-cols-2"}>
         <Panel title="Referrers">
           <BreakdownTable compact label="Referrers" heading="Referrer" rows={referrers} />
         </Panel>
-        <Panel title="Search queries" subtitle="Only searches the referring platform passes on">
-          <BreakdownTable compact label="Search queries" heading="Query" rows={searches} />
-        </Panel>
+        {!LIVE && (
+          <Panel title="Search queries" subtitle="Only searches the referring platform passes on">
+            <BreakdownTable compact label="Search queries" heading="Query" rows={searches} />
+          </Panel>
+        )}
       </section>
       <Panel
         id="campaigns"
@@ -73,7 +76,7 @@ export function Traffic() {
         <Panel
           title="Geography"
           actions={
-            <Segmented label="Geography level" value={geo} onChange={setGeo} options={(["country", "region", "city"] as const).map((v) => ({ value: v, label: title(v) }))} />
+            LIVE ? undefined : <Segmented label="Geography level" value={geo} onChange={setGeo} options={(["country", "region", "city"] as const).map((v) => ({ value: v, label: title(v) }))} />
           }
         >
           <BreakdownTable key={geo} label="Geography" heading={title(geo)} rows={places} />

@@ -3,6 +3,7 @@
 import { Menu as MenuIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { LIVE } from "@/lib/supabase/env";
 import { useDashboard } from "@/lib/state";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -42,9 +43,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <DateRangePicker />
         <div className="flex items-center gap-1">
           <AddProject />
-          <span className="hidden sm:contents">
-            <Notifications />
-          </span>
+          {!LIVE && (
+            <span className="hidden sm:contents">
+              <Notifications />
+            </span>
+          )}
           <AccountMenu />
         </div>
       </header>
@@ -53,7 +56,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <SidebarNav />
           <div className="mt-auto border-t border-border px-2 py-3">
             {brand}
-            <p className="px-2 pt-1 text-xs text-text-3">Demo data. No tracker connected.</p>
+            {!LIVE && <p className="px-2 pt-1 text-xs text-text-3">Demo data. No tracker connected.</p>}
           </div>
         </aside>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-3 outline-none sm:p-5">

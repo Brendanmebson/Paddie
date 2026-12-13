@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Phase 2: Core dashboard
+
+Added
+
+- Sign-in by email link. No accounts are created, and signing out leaves other apps on the same Supabase project signed in.
+- Overview, Realtime and Traffic (channels, referrers, campaigns, landing pages, countries) read real data, with date ranges, comparison and filters.
+- Adding a project creates its write key, shows the install snippet and waits for the first event.
+- Hourly and daily rollups, refreshed on read and by `pg_cron` every five minutes. Every metric is defined once, so rollups and raw data agree.
+- `@supabase/supabase-js` and `@supabase/ssr`.
+- 18 pgTAP tests for counts on a known dataset, unit tests for the row mapping, and a signed-in browser test.
+
+Different from PADDIE.md
+
+- Sign-in was not assigned to a phase; it is part of this one.
+- Sections from later phases say when they arrive instead of showing demo figures. Goals, alerts and saved segments are hidden until then.
+- Region, city and search queries are not collected, so only countries are shown.
+
+Checked
+
+- The 18 reporting tests pass on the hosted Postgres, run inside a transaction that was rolled back.
+- With 50,000 synthetic sessions in an in-process Postgres, unfiltered queries took a median of 4 to 114 ms (target 300 ms). A 30-day view filtered by country took 614 ms, because filters read raw data.
+
 ### Phase 1: Collection
 
 Added

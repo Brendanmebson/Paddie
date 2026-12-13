@@ -1,10 +1,13 @@
 "use client";
 
-import { Bell, CircleUser, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { Bell, CircleUser, LogOut, Monitor, Moon, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { LIVE } from "@/lib/supabase/env";
 import { useDashboard } from "@/lib/state";
 import { useRecentAlerts } from "@/lib/use-alerts";
+import { supabase } from "@/lib/supabase/browser";
+import { useData } from "@/lib/use-data";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "../ui/overlay";
@@ -45,6 +48,8 @@ export function AccountMenu() {
     typeof document === "undefined" ? "system" : ((document.documentElement.dataset.theme as Theme | undefined) ?? "system"),
   );
 
+  const email = useData(LIVE ? "me" : null, async () => (await supabase().auth.getUser()).data.user?.email ?? "");
+
   const apply = (next: string) => {
     const value = next as Theme;
     setTheme(value);
@@ -61,7 +66,7 @@ export function AccountMenu() {
         </Button>
       </MenuTrigger>
       <MenuContent align="end">
-        <MenuLabel>Signed in as owner@example.com (demo)</MenuLabel>
+        <MenuLabel>{LIVE ? (email ? `Signed in as ${email}` : "Signed in") : "Signed in as owner@example.com (demo)"}</MenuLabel>
         <MenuSeparator />
         <MenuLabel>Theme</MenuLabel>
         <MenuRadioGroup value={theme} onValueChange={apply}>
@@ -91,6 +96,18 @@ export function AccountMenu() {
             Project settings
           </Link>
         </MenuItem>
+        {LIVE && (
+          <MenuItem
+            onSelect={async () => {
+              // "local" leaves sessions in other apps on the same Supabase project signed in.
+              await supabase().auth.signOut({ scope: "local" });
+              window.location.replace("/login");
+            }}
+          >
+            <Icon icon={LogOut} />
+            Sign out
+          </MenuItem>
+        )}
       </MenuContent>
     </Menu>
   );

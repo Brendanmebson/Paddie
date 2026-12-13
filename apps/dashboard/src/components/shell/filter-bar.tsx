@@ -6,6 +6,7 @@ import { dataSource } from "@/data";
 import type { Filters, Segment } from "@/data/types";
 import { change, formatValue, METRICS, type ValueKind } from "@/lib/format";
 import { FILTER_KEYS, useDashboard } from "@/lib/state";
+import { LIVE } from "@/lib/supabase/env";
 import { newId, useCollection } from "@/lib/use-collection";
 import { useData } from "@/lib/use-data";
 import { Delta } from "../data/num";
@@ -49,7 +50,7 @@ export function FilterBar() {
           <Field label="Dimension">
             {(p) => (
               <Select {...p} value={dimension} onChange={(e) => setDimension(e.target.value as keyof Filters)}>
-                {FILTER_KEYS.map((k) => (
+                {FILTER_KEYS.filter((k) => !LIVE || (k !== "event" && k !== "plan")).map((k) => (
                   <option key={k} value={k}>
                     {LABELS[k]}
                   </option>
@@ -94,7 +95,8 @@ export function FilterBar() {
         </Button>
       )}
 
-      <div className="ml-auto flex items-center gap-1">
+      {/* Saved segments arrive in Phase 4. */}
+      {!LIVE && <div className="ml-auto flex items-center gap-1">
         <Menu>
           <MenuTrigger asChild>
             <Button variant="ghost" size="sm">
@@ -127,7 +129,7 @@ export function FilterBar() {
           <Icon icon={Columns2} />
           Compare segments
         </Button>
-      </div>
+      </div>}
 
       <Modal open={naming !== null} onOpenChange={(o) => !o && setNaming(null)} title="Save segment">
         <form

@@ -1,0 +1,243 @@
+import { bucketStarts, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
+import { supabase } from "@/lib/supabase/browser";
+import type { BreakdownRow, DataSource, Realtime } from "../source";
+import type { Annotation, Collections, DimensionId, Filters, Project, Query, WriteKey } from "../types";
+import { mergeRealtime, mergeRows, toPage, toProject, toTotals, type ProjectRow, type ReportRow } from "./map";
+
+/** Dimensions the tracker collects. Region, city and search queries are not. */
+const COLLECTED = new Set<DimensionId>([
+  "path", "entry", "exit", "channel", "referrer", "source", "medium", "campaign", "term", "content", "country", "device",
+  "browser", "os", "screen", "language",
+]);
+
+const notYet = () => Promise.reject(new Error("This arrives in a later phase."));
+
+function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+let cached: Project[] | null = null;
+
+async function listProjects(): Promise<Project[]> {
+  const rows = unwrap<ProjectRow[]>(await supabase().from("projects").select("*").order("created_at"));
+  return (cached = rows.map(toProject));
+}
+
+/** The projects a query covers: one, or all of them for the combined view. */
+async function covered(projectId: string): Promise<Project[]> {
+  const find = (list: Project[]) => list.filter((p) => projectId === "all" || p.id === projectId);
+  const known = cached ? find(cached) : [];
+  return known.length ? known : find(await listProjects());
+}
+
+const zoneOf = (projects: Project[], projectId: string) => (projectId === "all" ? "UTC" : (projects[0]?.timezone ?? "UTC"));
+
+async function report(projects: Project[], range: Range, starts: number[], dimension: string, series: boolean, filters: Filters) {
+  if (!starts.length) return [];
+  // "plan" belongs to custom event properties, which are not filterable yet.
+  const applied = Object.fromEntries(Object.entries(filters).filter(([name]) => name !== "plan"));
+  const lists = await Promise.all(
+    projects.map(async (p) =>
+      unwrap<ReportRow[]>(
+        await supabase().rpc("report", {
+          p_project: p.id,
+          p_starts: starts.map((s) => new Date(s).toISOString()),
+          p_to: new Date(range.to).toISOString(),
+          p_dimension: dimension,
+          p_series: series,
+          p_filters: applied,
+        }),
+      ),
+    ),
+  );
+  return mergeRows(lists);
+}
+
+/** Null when the range ends before any of these projects existed, so there is nothing to compare with. */
+function previousRange(projects: Project[], q: Query, compare: CompareMode, zone: string): Range | null {
+  const range = comparisonRange(q, compare === "year" ? "year" : "previous", zone);
+  // Events up to a day old are accepted, so data can start slightly before the project does.
+  return projects.some((p) => range.to > p.createdAt - DAY) ? range : null;
+}
+
+async function seriesOf(projects: Project[], q: Query, range: Range, starts: number[]) {
+  const rows = await report(projects, range, starts, "total", true, q.filters);
+  const at = (bucket: number) => toTotals(rows.find((r) => r.bucket === bucket));
+  return { totals: at(0), series: (count: number) => Array.from({ length: count }, (_, i) => at(i + 1)) };
+}
+
+export const supabaseSource: DataSource = {
+  listProjects,
+
+  createProject: async (input) => {
+    const base = input.domain.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "project";
+    const insert = (slug: string) =>
+      supabase()
+        .from("projects")
+        .insert({
+          name: input.name,
+          slug,
+          primary_domain: input.domain,
+          allowed_origins: input.allowedOrigins,
+          timezone: input.timezone,
+          currency: input.currency,
+        })
+        .select()
+        .single();
+    let result = await insert(base);
+    // The same domain can be added twice.
+    if (result.error?.code === "23505") result = await insert(`${base}-${Date.now().toString(36)}`);
+    if (result.error?.code === "42501") {
+      throw new Error("This account is not allowed to create projects. Add it to paddie.creators (see the README).");
+    }
+    const project = toProject(unwrap<ProjectRow>(result));
+    unwrap(await supabase().from("project_keys").insert({ project_id: project.id }));
+    cached = null;
+    return project;
+  },
+
+  updateProject: async (id, patch) => {
+    const columns = {
+      name: patch.name,
+      primary_domain: patch.domain,
+      allowed_origins: patch.allowedOrigins,
+      timezone: patch.timezone,
+      currency: patch.currency,
+      retention_days: patch.retentionDays,
+    };
+    unwrap(await supabase().from("projects").update(columns).eq("id", id));
+    cached = null;
+  },
+
+  deleteProjectData: notYet,
+
+  verifyInstallation: async (id) => {
+    const rows = unwrap<unknown[]>(await supabase().from("events").select("id").eq("project_id", id).limit(1));
+    return { received: rows.length > 0 };
+  },
+
+  liveVisitors: async () => {
+    const rows = unwrap<{ project_id: string; visitors: number }[]>(await supabase().rpc("live"));
+    return Object.fromEntries(rows.map((r) => [r.project_id, r.visitors]));
+  },
+
+  summary: async (q, compare) => {
+    const projects = await covered(q.projectId);
+    const zone = zoneOf(projects, q.projectId);
+    const granularity = granularityFor(q);
+    const starts = bucketStarts(q, granularity, zone);
+    const prev = previousRange(projects, q, compare, zone);
+    const [current, before] = await Promise.all([
+      seriesOf(projects, q, q, starts),
+      prev ? seriesOf(projects, q, prev, bucketStarts(prev, granularity, zone)) : null,
+    ]);
+    return {
+      granularity,
+      starts,
+      totals: current.totals,
+      series: current.series(starts.length),
+      previousTotals: before?.totals ?? null,
+      previousSeries: before?.series(starts.length) ?? null,
+    };
+  },
+
+  breakdown: async (q, dimension, compare) => {
+    const projects = await covered(q.projectId);
+    const zone = zoneOf(projects, q.projectId);
+    if (dimension === "date") {
+      const starts = bucketStarts(q, granularityFor(q), zone);
+      const current = await seriesOf(projects, q, q, starts);
+      return current.series(starts.length).map((totals, i): BreakdownRow => ({ key: String(starts[i]), totals, previous: null }));
+    }
+    if (!COLLECTED.has(dimension)) return [];
+    const prev = compare === "off" ? null : previousRange(projects, q, compare, zone);
+    const [rows, before] = await Promise.all([
+      report(projects, q, [q.from], dimension, false, q.filters),
+      prev ? report(projects, prev, [prev.from], dimension, false, q.filters) : null,
+    ]);
+    const earlier = before && new Map(before.map((r) => [r.key, r]));
+    return rows
+      .map((r): BreakdownRow => ({ key: r.key, totals: toTotals(r), previous: earlier ? toTotals(earlier.get(r.key)) : null }))
+      .sort((a, b) => b.totals.sessions - a.totals.sessions);
+  },
+
+  pages: async (q) => {
+    const rows = await report(await covered(q.projectId), q, [q.from], "path", false, q.filters);
+    return rows
+      .map(toPage)
+      .filter((p) => !q.filters.path || p.path === q.filters.path)
+      .sort((a, b) => b.views - a.views);
+  },
+
+  realtime: async (projectId) => {
+    const projects = await covered(projectId);
+    const list = await Promise.all(projects.map(async (p) => unwrap<Realtime>(await supabase().rpc("realtime", { p_project: p.id }))));
+    return mergeRealtime(list);
+  },
+
+  searchIndex: async (projectId) => {
+    const to = Date.now();
+    const range = { from: to - 90 * DAY, to };
+    const rows = await report(await covered(projectId), range, [range.from], "path", false, {});
+    return { paths: rows.map((r) => r.key), events: [] };
+  },
+
+  filterOptions: async (q) => {
+    const projects = await covered(q.projectId);
+    const values = async (dimension: string) =>
+      (await report(projects, q, [q.from], dimension, false, {})).map((r) => r.key).sort();
+    const [country, device, browser, channel, campaign, path] = await Promise.all(
+      ["country", "device", "browser", "channel", "campaign", "path"].map(values),
+    );
+    return { country: country!, device: device!, browser: browser!, channel: channel!, campaign: campaign!, path: path!, event: [], plan: [] };
+  },
+
+  list: async <C extends keyof Collections>(collection: C, projectId: string) => {
+    const one = projectId === "all" ? null : projectId;
+    if (collection === "keys") {
+      const query = supabase().from("project_keys").select("*").order("created_at");
+      const rows = unwrap<{ id: string; project_id: string; write_key: string; created_at: string; revoked_at: string | null }[]>(
+        await (one ? query.eq("project_id", one) : query),
+      );
+      return rows.map(
+        (r): WriteKey => ({
+          id: r.id,
+          projectId: r.project_id,
+          key: r.write_key,
+          createdAt: Date.parse(r.created_at),
+          revokedAt: r.revoked_at ? Date.parse(r.revoked_at) : null,
+        }),
+      ) as Collections[C][];
+    }
+    if (collection === "annotations") {
+      const query = supabase().from("annotations").select("*");
+      const rows = unwrap<{ id: string; project_id: string; date: string; text: string; tag: Annotation["tag"] }[]>(
+        await (one ? query.eq("project_id", one) : query),
+      );
+      return rows.map(({ project_id, ...rest }): Annotation => ({ ...rest, projectId: project_id })) as Collections[C][];
+    }
+    // The rest are edited in later phases.
+    return [];
+  },
+
+  goals: async () => ({ starts: [], granularity: "day", results: [] }),
+  funnel: notYet,
+  forms: notYet,
+  events: notYet,
+  clicks: notYet,
+  clickMap: notYet,
+  scrollDepth: notYet,
+  links: notYet,
+  pathGraph: notYet,
+  audience: notYet,
+  retention: notYet,
+  journeys: notYet,
+  vitals: notYet,
+  slowPages: notYet,
+  errors: notYet,
+  admin: notYet,
+  exportData: notYet,
+  save: notYet,
+  remove: notYet,
+};

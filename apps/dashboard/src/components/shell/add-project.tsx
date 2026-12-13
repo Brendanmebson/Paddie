@@ -1,9 +1,10 @@
 "use client";
 
 import { CircleCheck, CircleDashed, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { dataSource } from "@/data";
 import type { Project } from "@/data/types";
+import { LIVE } from "@/lib/supabase/env";
 import { useDashboard } from "@/lib/state";
 import { validateProject, normalizeDomain, type ProjectErrors, type ProjectForm } from "@/lib/validate";
 import { InstallSnippet } from "../data/install-snippet";
@@ -26,15 +27,34 @@ export function AddProject() {
   const [created, setCreated] = useState<Project | null>(null);
   const [check, setCheck] = useState<"idle" | "checking" | "received" | "none">("idle");
 
+  const [failure, setFailure] = useState("");
+  const watching = useRef(false);
+
+  // Real events take a moment to arrive, so keep looking for a minute.
+  const verify = async (id: string) => {
+    setCheck("checking");
+    watching.current = true;
+    for (let attempt = 0; attempt < (LIVE ? 30 : 1) && watching.current; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+      if ((await dataSource.verifyInstallation(id)).received) {
+        invalidate();
+        return setCheck("received");
+      }
+    }
+    setCheck("none");
+  };
+
   const set = (key: keyof ProjectForm) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
   const close = (next: boolean) => {
     setOpen(next);
+    watching.current = false;
     if (next) {
       setForm({ ...blank, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       setErrors({});
       setCreated(null);
       setCheck("idle");
+      setFailure("");
     } else if (created) update({ project: created.id });
   };
 
@@ -46,9 +66,14 @@ export function AddProject() {
     }
     setErrors({});
     setSaving(true);
-    const project = await dataSource.createProject(result.value);
-    invalidate();
-    setCreated(project);
+    setFailure("");
+    try {
+      const project = await dataSource.createProject(result.value);
+      invalidate();
+      setCreated(project);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "The project could not be saved.");
+    }
     setSaving(false);
   };
 
@@ -77,11 +102,7 @@ export function AddProject() {
               <Button
                 size="sm"
                 disabled={check === "checking"}
-                onClick={async () => {
-                  setCheck("checking");
-                  const result = await dataSource.verifyInstallation(created.id);
-                  setCheck(result.received ? "received" : "none");
-                }}
+                onClick={() => void verify(created.id)}
               >
                 Verify installation
               </Button>
@@ -137,6 +158,11 @@ export function AddProject() {
             <Field label="Allowed origins" error={errors.origins} hint="Only these addresses may send events. Separate several with commas." className="sm:col-span-2">
               {(p) => <Input {...p} value={form.origins} onChange={set("origins")} placeholder="https://example.com" autoComplete="off" />}
             </Field>
+            {failure && (
+              <p role="alert" className="text-sm text-negative sm:col-span-2">
+                {failure}
+              </p>
+            )}
             <Button type="submit" variant="primary" disabled={saving} className="justify-self-end sm:col-span-2">
               {saving ? "Saving" : "Create project"}
             </Button>

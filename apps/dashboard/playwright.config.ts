@@ -12,5 +12,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: { ...devices["Desktop Chrome"], channel, viewport: { width: 1440, height: 900 }, baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
-  webServer: { command: `pnpm build && pnpm start -p ${PORT}`, url: `http://localhost:${PORT}/overview`, reuseExistingServer: !process.env.CI, timeout: 180_000 },
+  webServer: {
+    command: `pnpm build && pnpm start -p ${PORT}`, url: `http://localhost:${PORT}/overview`, reuseExistingServer: !process.env.CI, timeout: 180_000,
+    // These tests cover the demo, even when a .env points at a real project.
+    env: { NEXT_PUBLIC_PADDIE_DEMO: "1" },
+  },
 });
