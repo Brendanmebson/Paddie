@@ -358,14 +358,18 @@ revoke all on function
 grant execute on function paddie.claim_notifications(text), paddie.finish_notification(uuid, text, boolean)
   to service_role;
 
+-- A project that has never scheduled anything has neither extension switched on yet. Both are
+-- available on hosted Supabase and the local stack.
 do $$
 begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('paddie-notify', '* * * * *', 'select paddie_private.tick()');
-  end if;
-  -- On hosted Supabase and the local stack it is available; it may not be switched on yet.
   if exists (select 1 from pg_available_extensions where name = 'pg_net') then
     create extension if not exists pg_net;
+  end if;
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('paddie-notify', '* * * * *', 'select paddie_private.tick()');
+    -- The reporting migration skipped this where pg_cron was not yet on. Scheduling by name again changes nothing.
+    perform cron.schedule('paddie-rollup', '*/5 * * * *', 'select paddie_private.refresh_all()');
   end if;
 end
 $$;

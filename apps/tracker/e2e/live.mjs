@@ -100,7 +100,18 @@ try {
     on conflict (key) do update set value = excluded.value`);
   await call("/rest/v1/alerts", { project_id: project.id, metric: "sessions", comparator: "above", threshold: 0, channel: "email", target: "me@example.test" });
   const outcome = async () => (await rows("notifications?select=error,attempts"))[0];
-  await until(async () => (await outcome())?.error, 5 * 60_000, "alert raised and handled within 5 minutes");
+  try {
+    await until(async () => (await outcome())?.error, 5 * 60_000, "alert raised and handled within 5 minutes");
+  } catch (failure) {
+    // Where the chain stopped: the job, its runs, the call to the function, or the delivery.
+    for (const sql of [
+      "select jobname, schedule, active from cron.job",
+      "select status, return_message from cron.job_run_details order by start_time desc limit 3",
+      "select status_code, error_msg, left(content, 200) from net._http_response order by created desc limit 3",
+      "select kind, attempts, error from paddie.notifications",
+    ]) execFileSync("supabase", ["db", "query", "--local", sql], { stdio: "inherit" });
+    throw failure;
+  }
   assert.equal((await outcome()).error, "Email is not set up yet.");
 
   console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected, alert raised and handled.`);
