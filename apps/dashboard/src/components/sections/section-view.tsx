@@ -49,9 +49,9 @@ const VIEWS: Record<string, ComponentType> = {
 const WORKS_WITHOUT_EVENTS = new Set(["settings", "admin", "alerts", "annotations"]);
 
 /** Sections that read real data so far. The rest say when they arrive rather than show made-up figures. */
-const READY = new Set(["overview", "realtime", "traffic", "behavior"]);
+const READY = new Set(["overview", "realtime", "traffic", "behavior", "conversions", "annotations"]);
 const ARRIVES: Record<string, number> = {
-  conversions: 4, annotations: 4, audience: 5, technology: 5, performance: 6, errors: 6, reports: 7, dashboards: 7, alerts: 7,
+  audience: 5, technology: 5, performance: 6, errors: 6, reports: 7, dashboards: 7, alerts: 7,
 };
 
 export function SectionView({ slug }: { slug: string }) {

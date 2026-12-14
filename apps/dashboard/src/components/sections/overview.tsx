@@ -4,8 +4,7 @@ import { ArrowRight, Bell } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dataSource } from "@/data";
-import type { Summary } from "@/data/source";
-import type { MetricId, Project } from "@/data/types";
+import type { MetricId } from "@/data/types";
 import { METRIC_HUE, seriesStyle } from "@/lib/colors";
 import { change, METRICS } from "@/lib/format";
 import { useDashboard } from "@/lib/state";
@@ -24,13 +23,17 @@ import { EmptyState, Panel, Skeleton } from "../ui/panel";
 import { trendChart } from "./charts";
 import { BreakdownTable, useQueryData } from "./shared";
 
-// Conversions wait for goals in Phase 4.
-const HEADLINE: MetricId[] = ["users", "sessions", "pageviews", "bounceRate", "avgDuration", LIVE ? "pagesPerSession" : "conversionRate"];
-const CHARTED: MetricId[] = LIVE ? ["sessions", "users", "pageviews"] : ["sessions", "users", "pageviews", "conversions"];
-// Where each headline figure is explained. Live data only has the Traffic report so far.
-const DETAIL: Partial<Record<MetricId, string>> = LIVE
-  ? { users: "/traffic", sessions: "/traffic", pageviews: "/behavior", bounceRate: "/traffic" }
-  : { users: "/audience", sessions: "/traffic", pageviews: "/behavior", bounceRate: "/traffic", avgDuration: "/audience", conversionRate: "/conversions" };
+const HEADLINE: MetricId[] = ["users", "sessions", "pageviews", "bounceRate", "avgDuration", "conversionRate"];
+const CHARTED: MetricId[] = ["sessions", "users", "pageviews", "conversions"];
+// Where each headline figure is explained. The Audience report does not read real data yet.
+const DETAIL: Partial<Record<MetricId, string>> = {
+  users: LIVE ? "/traffic" : "/audience",
+  sessions: "/traffic",
+  pageviews: "/behavior",
+  bounceRate: "/traffic",
+  avgDuration: LIVE ? undefined : "/audience",
+  conversionRate: "/conversions",
+};
 
 export function LiveVisitors() {
   const { projectId, href } = useDashboard();
@@ -116,8 +119,8 @@ export function Overview() {
           <BreakdownTable compact label="Top sources" heading="Channel" rows={sources} pageSize={7} />
         </Panel>
       </div>
-      {!LIVE && <div className="grid gap-4 xl:grid-cols-3">
-        <Panel title="Goals" subtitle={`Conversion rate ${compareLabel}`} className="xl:col-span-2" actions={<MoreLink to={href("/conversions")} label="All goals" />}>
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Panel title="Goals" subtitle={`Conversion rate ${compareLabel}`} className={LIVE ? "xl:col-span-3" : "xl:col-span-2"} actions={<MoreLink to={href("/conversions")} label="All goals" />}>
           {!goals ? (
             <Skeleton className="h-24 w-full" />
           ) : goals.results.length === 0 ? (
@@ -146,7 +149,8 @@ export function Overview() {
             </ul>
           )}
         </Panel>
-        <Panel title="Recent alerts" subtitle="Checked against yesterday" actions={<MoreLink to={href("/alerts")} label="Alert rules" />}>
+        {/* Alerts arrive in Phase 7. */}
+        {!LIVE && <Panel title="Recent alerts" subtitle="Checked against yesterday" actions={<MoreLink to={href("/alerts")} label="Alert rules" />}>
           {!alerts ? (
             <Skeleton className="h-24 w-full" />
           ) : alerts.length === 0 ? (
@@ -161,13 +165,11 @@ export function Overview() {
               ))}
             </ul>
           )}
-        </Panel>
-      </div>}
+        </Panel>}
+      </div>
     </>
   );
 }
-
-type ProjectRow = { project: Project; summary: Summary };
 
 function ProjectBreakdown() {
   const { projects, query, compare, update } = useDashboard();
@@ -199,7 +201,7 @@ function ProjectBreakdown() {
           { header: "Sessions", numeric: true, value: (r) => r.summary.totals.sessions, cell: (r) => <Num value={r.summary.totals.sessions} /> },
           { header: "Change", numeric: true, value: (r) => change(r.summary.totals.sessions, r.summary.previousTotals?.sessions) ?? Number.NaN, cell: (r) => <Delta ratio={change(r.summary.totals.sessions, r.summary.previousTotals?.sessions)} /> },
           { header: "Visitors", numeric: true, value: (r) => r.summary.totals.users, cell: (r) => <Num value={r.summary.totals.users} /> },
-          ...(LIVE ? [] : [{ header: "Conv. rate", numeric: true, value: (r: ProjectRow) => r.summary.totals.conversionRate, cell: (r: ProjectRow) => <Num value={r.summary.totals.conversionRate} kind="percent" /> }]),
+          { header: "Conv. rate", numeric: true, value: (r) => r.summary.totals.conversionRate, cell: (r) => <Num value={r.summary.totals.conversionRate} kind="percent" /> },
         ]}
       />
     </Panel>

@@ -183,7 +183,7 @@ export function Conversions() {
       <Modal open={adding === "goal"} onOpenChange={(o) => !o && setAdding(null)} title="New goal">
         <GoalForm
           onSave={(goal) => {
-            void goals.save({ ...goal, id: newId("goal"), projectId });
+            void goals.save({ ...goal, id: newId(), projectId });
             setAdding(null);
           }}
         />
@@ -191,7 +191,7 @@ export function Conversions() {
       <Modal open={adding === "funnel"} onOpenChange={(o) => !o && setAdding(null)} title="New funnel" description="Two to six steps, in the order visitors take them.">
         <FunnelForm
           onSave={(f) => {
-            const id = newId("funnel");
+            const id = newId();
             void funnels.save({ ...f, id, projectId });
             setFunnelId(id);
             setAdding(null);

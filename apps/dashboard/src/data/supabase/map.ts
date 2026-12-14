@@ -1,7 +1,7 @@
 // Turns database rows into the shapes the interface uses. No network here, so it can be unit tested.
 import type { PageStats, Totals } from "@/lib/aggregate";
-import type { CountRow, EventRow, PathGraph, Realtime } from "../source";
-import type { Project } from "../types";
+import type { CountRow, EventRow, FormRow, GoalResult, PathGraph, Realtime } from "../source";
+import type { Annotation, Funnel, Goal, Project, Segment } from "../types";
 
 export type ReportRow = {
   bucket: number;
@@ -53,7 +53,7 @@ export function mergeRows(lists: readonly (readonly ReportRow[])[]): ReportRow[]
   return [...merged.values()];
 }
 
-/** Conversions and revenue arrive with goals in Phase 4, and are zero until then. */
+/** Conversions and revenue come from the goals, added by `withGoals`. */
 export function toTotals(row: ReportRow | undefined): Totals {
   const sessions = row?.sessions ?? 0;
   const per = (value: number) => (sessions ? value / sessions : 0);
@@ -69,6 +69,77 @@ export function toTotals(row: ReportRow | undefined): Totals {
     conversionRate: 0,
     revenue: 0,
   };
+}
+
+/** A goal's row, or the row without one. Position 0 is the whole range, then one per chart bucket. */
+export type GoalRow = { goal_id: string | null; conversions: number[]; value: number[]; sessions: number[] | null };
+
+/**
+ * Adds the goal figures for one bucket. `rows` may cover several projects, whose goal values are in
+ * different currencies, so a combined revenue would be meaningless.
+ */
+export function withGoals(totals: Totals, rows: readonly GoalRow[], bucket: number, combined: boolean): Totals {
+  let conversions = 0;
+  let revenue = 0;
+  let converted = 0;
+  let sessions = 0;
+  for (const row of rows) {
+    if (row.goal_id) {
+      conversions += row.conversions[bucket] ?? 0;
+      revenue += row.value[bucket] ?? 0;
+    } else {
+      converted += row.conversions[bucket] ?? 0;
+      sessions += row.sessions?.[bucket] ?? 0;
+    }
+  }
+  return { ...totals, conversions, conversionRate: sessions ? converted / sessions : 0, revenue: combined ? Number.NaN : revenue };
+}
+
+/** Each goal's figures, measured against the sessions of its own project. */
+export function toGoalResults(
+  goals: readonly Goal[],
+  current: ReadonlyMap<string, readonly GoalRow[]>,
+  previous: ReadonlyMap<string, readonly GoalRow[]> | null,
+  buckets: number,
+): GoalResult[] {
+  const of = (rows: readonly GoalRow[], goal: Goal) => {
+    const row = rows.find((r) => r.goal_id === goal.id);
+    const sessions = rows.find((r) => r.goal_id === null)?.sessions?.[0] ?? 0;
+    const conversions = row?.conversions[0] ?? 0;
+    return { row, conversions, rate: sessions ? conversions / sessions : 0 };
+  };
+  return goals.flatMap((goal) => {
+    const rows = current.get(goal.projectId);
+    if (!rows) return [];
+    const { row, conversions, rate } = of(rows, goal);
+    const before = previous?.get(goal.projectId);
+    return [
+      {
+        goal,
+        conversions,
+        rate,
+        value: row?.value[0] ?? 0,
+        previousRate: before ? of(before, goal).rate : null,
+        series: Array.from({ length: buckets }, (_, i) => row?.conversions[i + 1] ?? 0),
+      },
+    ];
+  });
+}
+
+/** The collections that are stored as rows of the same name, with `projectId` as `project_id`. */
+export type Saved = { goals: Goal; funnels: Funnel; annotations: Annotation; segments: Segment };
+
+export const isSaved = (collection: string): collection is keyof Saved =>
+  ["goals", "funnels", "annotations", "segments"].includes(collection);
+
+export function toRow<T extends Saved[keyof Saved]>({ projectId, ...rest }: T) {
+  return { ...rest, project_id: projectId };
+}
+
+export function fromRow<C extends keyof Saved>(collection: C, { project_id, ...rest }: { project_id: string }): Saved[C] {
+  // A goal without a value is stored as null.
+  const item = { ...rest, projectId: project_id, ...(collection === "goals" && { value: Number((rest as { value?: number | null }).value ?? 0) }) };
+  return item as unknown as Saved[C];
 }
 
 export const toPage = (row: ReportRow): PageStats => ({
@@ -101,6 +172,9 @@ export function mergeRealtime(list: readonly Realtime[]): Realtime {
     feed: list.flatMap((r) => r.feed).sort((a, b) => b.at - a.at).slice(0, 40),
   };
 }
+
+export const mergeForms = (rows: readonly FormRow[]): FormRow[] =>
+  addUp(rows, "form", ["success", "failure"]).sort((a, b) => b.success + b.failure - a.success - a.failure || a.form.localeCompare(b.form));
 
 export function mergeCounts(rows: readonly CountRow[]): CountRow[] {
   const merged = new Map<string, CountRow>();

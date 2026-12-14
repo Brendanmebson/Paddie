@@ -1,4 +1,5 @@
-// The Phase 2 acceptance test: sign in, then check the dashboard's figures for a known set of visits.
+// The acceptance test on real data: sign in, check the dashboard's figures for a known set of visits,
+// and save a goal, a funnel, an annotation and a segment the way a person would.
 // Needs a local Supabase (`supabase start`). It creates a throwaway user and project, so never aim it at a hosted one.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -27,43 +28,39 @@ async function call(path, body) {
   return response.json();
 }
 
-// The known dataset: two visitors, three page views. One of the two left after a single short page.
+// Built before the visits are sent, so that a slow build does not age them out of the live figures.
+const port = 3200;
+const base = `http://localhost:${port}`;
+const cwd = fileURLToPath(new URL("..", import.meta.url));
+const settings = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.ANON_KEY, NEXT_PUBLIC_PADDIE_DEMO: "0" };
+execFileSync("pnpm", ["build"], { cwd, env: settings, stdio: "inherit" });
+
+// The known dataset: three visitors, five page views. One of the three left after a single short page.
 const run = Date.now();
 const email = `dashboard-${run}@example.test`;
 const user = await call("/auth/v1/admin/users", { email, email_confirm: true });
 const origin = "https://known.test";
 const [project] = await call("/rest/v1/projects", { owner_id: user.id, name: "Known site", slug: `known-${run}`, primary_domain: "known.test", allowed_origins: [origin] });
 const [key] = await call("/rest/v1/project_keys", { project_id: project.id });
+const send = async (session, events, client = {}) =>
+  assert.equal(
+    await call("/rest/v1/rpc/ingest", { p_key: key.write_key, p_origin: origin, p_session: `${session}-${run}`, p_visitor: null, p_client: client, p_events: events }),
+    "ok",
+  );
 const visit = (session, paths, referrer_host = null) =>
-  call("/rest/v1/rpc/ingest", {
-    p_key: key.write_key,
-    p_origin: origin,
-    p_session: `${session}-${run}`,
-    p_visitor: null,
-    p_client: { country: "Nigeria", device: "desktop", browser: "Chrome", os: "macOS" },
-    p_events: paths.map((path) => ({ type: "pageview", at: new Date().toISOString(), path, referrer_host })),
-  });
-assert.equal(await visit("first", ["/", "/pricing"]), "ok");
-assert.equal(await visit("second", ["/"], "google.com"), "ok");
-// The first visitor also clicks a tagged button and scrolls halfway down.
+  send(
+    session,
+    paths.map((path) => ({ type: "pageview", at: new Date().toISOString(), path, referrer_host })),
+    { country: "Nigeria", device: "desktop", browser: "Chrome", os: "macOS" },
+  );
+await visit("first", ["/", "/pricing"]);
+await visit("second", ["/"], "google.com");
+await visit("third", ["/", "/pricing"]);
+// The first visitor also clicks a tagged button, scrolls halfway down and sends a form. The second's form is rejected.
 const later = (type, name, properties) => ({ type, name, path: "/", at: new Date().toISOString(), properties });
-assert.equal(
-  await call("/rest/v1/rpc/ingest", {
-    p_key: key.write_key,
-    p_origin: origin,
-    p_session: `first-${run}`,
-    p_visitor: null,
-    p_client: {},
-    p_events: [later("click", "signup-button", { x: 156, y: 120, h: 4000 }), later("scroll", null, { depth: 50 })],
-  }),
-  "ok",
-);
+await send("first", [later("click", "signup-button", { x: 156, y: 120, h: 4000 }), later("scroll", null, { depth: 50 }), later("form_submit", "contact", { ok: true })]);
+await send("second", [later("form_submit", "contact", { ok: false })]);
 
-const port = 3200;
-const base = `http://localhost:${port}`;
-const cwd = fileURLToPath(new URL("..", import.meta.url));
-const settings = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.ANON_KEY, NEXT_PUBLIC_PADDIE_DEMO: "0" };
-execFileSync("pnpm", ["build"], { cwd, env: settings, stdio: "inherit" });
 const server = spawn("node_modules/.bin/next", ["start", "-p", String(port)], { cwd, env: settings, stdio: "inherit" });
 
 let browser;
@@ -91,24 +88,92 @@ try {
     assert.equal(await value.getAttribute("title"), expected, label);
   };
   await page.goto(`${base}/overview?project=${project.id}&range=today`);
-  await figure("Visitors", "2");
-  await figure("Sessions", "2");
-  await figure("Pageviews", "3");
-  await figure("Bounce rate", "50.00%");
+  await figure("Visitors", "3");
+  await figure("Sessions", "3");
+  await figure("Pageviews", "5");
+  await figure("Bounce rate", "33.33%");
   await page.getByRole("cell", { name: "/pricing" }).waitFor();
 
   await page.goto(`${base}/traffic?project=${project.id}&range=30d`);
-  await figure("Sessions", "2");
+  await figure("Sessions", "3");
   await page.getByRole("cell", { name: "google.com" }).first().waitFor();
   await page.getByRole("cell", { name: "Organic search" }).first().waitFor();
   await page.getByRole("cell", { name: "Nigeria" }).first().waitFor();
 
   await page.goto(`${base}/realtime?project=${project.id}`);
-  await page.getByTestId("active-now").getByText("2", { exact: true }).waitFor();
+  await page.getByTestId("active-now").getByText("3", { exact: true }).waitFor();
 
   // Sections from later phases must not show the demo's figures.
-  await page.goto(`${base}/conversions?project=${project.id}`);
-  await page.getByText("Arrives in Phase 4").waitFor();
+  await page.goto(`${base}/audience?project=${project.id}`);
+  await page.getByText("Arrives in Phase 5").waitFor();
+
+  /** The first cells of each row of a table, once `rows` of them are there. */
+  const table = async (label, rows, cells) => {
+    const body = page.getByRole("region", { name: `${label} table` }).locator("tbody tr");
+    await body.nth(rows - 1).waitFor();
+    return Promise.all((await body.all()).map(async (row) => (await row.locator("td").allInnerTexts()).slice(0, cells)));
+  };
+  const conversions = `${base}/conversions?project=${project.id}&range=today`;
+  const dialog = (name) => page.getByRole("dialog", { name });
+
+  await page.goto(conversions);
+  await page.getByText("No goals yet").waitFor();
+  await page.getByRole("button", { name: "New goal" }).click();
+  await dialog("New goal").getByLabel("Name", { exact: true }).fill("Saw pricing");
+  await dialog("New goal").getByLabel("Path").fill("/pricing");
+  await dialog("New goal").getByRole("button", { name: "Save goal" }).click();
+  await page.getByRole("cell", { name: "Saw pricing", exact: true }).waitFor();
+
+  await page.getByRole("button", { name: "New funnel" }).click();
+  const funnel = dialog("New funnel");
+  await funnel.getByLabel("Name", { exact: true }).fill("Signup");
+  await funnel.getByRole("button", { name: "Add step" }).click();
+  await funnel.getByLabel("Step 1 match").fill("/");
+  await funnel.getByLabel("Step 2 match").fill("/pricing");
+  await funnel.getByLabel("Step 3 type").selectOption("event");
+  await funnel.getByLabel("Step 3 match").fill("signup-button");
+  await funnel.getByRole("button", { name: "Save funnel" }).click();
+  await funnel.waitFor({ state: "hidden" });
+
+  // Loaded again, so what shows is what was stored.
+  await page.goto(conversions);
+  assert.deepEqual(await table("Goals", 1, 3), [["Saw pricing", "Path /pricing", "2"]]);
+  const steps = await table("Funnel steps", 3, 5);
+  assert.deepEqual(
+    steps.map(([step, sessions, , dropped]) => [step, sessions, dropped]),
+    [["1. /", "3", "0"], ["2. /pricing", "2", "1"], ["3. signup-button", "1", "1"]],
+  );
+  assert.deepEqual(await table("Forms", 1, 4), [["contact", "2", "1", "1"]]);
+
+  await page.goto(`${base}/overview?project=${project.id}&range=today`);
+  await figure("Conversion rate", "66.67%");
+
+  await page.goto(`${base}/annotations?project=${project.id}`);
+  await page.getByLabel("Note").fill("New pricing page");
+  await page.getByRole("button", { name: "Add annotation" }).click();
+  await page.getByRole("cell", { name: "New pricing page", exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: "Delete annotation New pricing page" }).click();
+  await page.getByText("No annotations").waitFor();
+
+  await page.goto(`${base}/overview?project=${project.id}&range=today&country=Nigeria`);
+  await page.getByRole("button", { name: "Segments", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save current filters" }).click();
+  await dialog("Save segment").getByLabel("Segment name").fill("From Nigeria");
+  await dialog("Save segment").getByRole("button", { name: "Save" }).click();
+  await dialog("Save segment").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.getByRole("button", { name: "Segments", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete From Nigeria" }).click();
+  await page.getByRole("button", { name: "Segments", exact: true }).click();
+  await page.getByText("No saved segments.").waitFor();
+  await page.keyboard.press("Escape");
+
+  await page.goto(conversions);
+  await page.getByRole("button", { name: "Delete goal Saw pricing" }).click();
+  await page.getByText("No goals yet").waitFor();
+  await page.getByRole("button", { name: "Delete funnel" }).click();
+  await page.getByText("No funnels yet").waitFor();
 
   await page.goto(`${base}/behavior?project=${project.id}&range=today`);
   await page.getByRole("cell", { name: "signup-button" }).first().waitFor();
@@ -118,7 +183,7 @@ try {
   assert.deepEqual(await heatmap.locator("tbody tr").first().locator("th, td").allInnerTexts(), ["signup-button", "156", "120"]);
 
   assert.deepEqual(problems, []);
-  console.log("Live dashboard test passed: sign in, figures for a known dataset, traffic, realtime, behavior.");
+  console.log("Live dashboard test passed: sign in, known figures, traffic, realtime, goals, funnel, forms, annotations, segments, behavior.");
 } finally {
   await browser?.close();
   server.kill();

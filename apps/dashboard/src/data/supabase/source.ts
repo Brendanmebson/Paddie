@@ -1,19 +1,27 @@
 import { bucketStarts, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/browser";
-import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, Realtime } from "../source";
-import type { Annotation, Collections, DimensionId, Filters, Project, Query, WriteKey } from "../types";
+import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Realtime } from "../source";
+import type { Collections, DimensionId, Filters, Project, Query, WriteKey } from "../types";
 import {
+  fromRow,
+  isSaved,
   mergeCounts,
   mergeEvents,
+  mergeForms,
   mergeRealtime,
   mergeRows,
+  toGoalResults,
   toPage,
   toPathGraph,
   toProject,
+  toRow,
   toTotals,
+  withGoals,
+  type GoalRow,
   type PathRow,
   type ProjectRow,
   type ReportRow,
+  type Saved,
 } from "./map";
 
 /** Dimensions the tracker collects. Region, city and search queries are not. */
@@ -48,8 +56,8 @@ const zoneOf = (projects: Project[], projectId: string) => (projectId === "all" 
 // "plan" belongs to custom event properties, which are not filterable yet.
 const applied = (filters: Filters) => Object.fromEntries(Object.entries(filters).filter(([name]) => name !== "plan"));
 
-/** Calls one of the behavior functions for each project the query covers, and joins the rows. */
-async function behavior<T>(projectId: string, range: Range, filters: Filters, name: string, extra: Record<string, unknown> = {}) {
+/** Calls one of the database functions for each project the query covers, and joins the rows. */
+async function perProject<T>(projectId: string, range: Range, filters: Filters, name: string, extra: Record<string, unknown> = {}) {
   const lists = await Promise.all(
     (await covered(projectId)).map(async (p) =>
       unwrap<T[]>(
@@ -112,10 +120,39 @@ function previousRange(projects: Project[], q: Query, compare: CompareMode, zone
   return projects.some((p) => range.to > p.createdAt - DAY) ? range : null;
 }
 
+/** Goal figures, kept apart by project. */
+async function goalRows(projects: Project[], range: Range, starts: number[], filters: Filters) {
+  if (!starts.length) return new Map<string, GoalRow[]>();
+  return new Map(
+    await Promise.all(
+      projects.map(async (p) => {
+        const result = await supabase().rpc("goal_rows", {
+          p_project: p.id,
+          p_starts: starts.map((s) => new Date(s).toISOString()),
+          p_to: new Date(range.to).toISOString(),
+          p_filters: applied(filters),
+        });
+        return [p.id, unwrap<GoalRow[]>(result)] as const;
+      }),
+    ),
+  );
+}
+
 async function seriesOf(projects: Project[], q: Query, range: Range, starts: number[]) {
-  const rows = await report(projects, range, starts, "total", true, q.filters);
-  const at = (bucket: number) => toTotals(rows.find((r) => r.bucket === bucket));
+  const [rows, goals] = await Promise.all([
+    report(projects, range, starts, "total", true, q.filters),
+    goalRows(projects, range, starts, q.filters),
+  ]);
+  const completed = [...goals.values()].flat();
+  const at = (bucket: number) =>
+    withGoals(toTotals(rows.find((r) => r.bucket === bucket)), completed, bucket, q.projectId === "all");
   return { totals: at(0), series: (count: number) => Array.from({ length: count }, (_, i) => at(i + 1)) };
+}
+
+async function saved<C extends keyof Saved>(collection: C, projectId: string): Promise<Saved[C][]> {
+  const query = supabase().from(collection).select("*").order(collection === "annotations" ? "date" : "name");
+  const rows = unwrap<{ project_id: string }[]>(await (projectId === "all" ? query : query.eq("project_id", projectId)));
+  return rows.map((row) => fromRow(collection, row));
 }
 
 export const supabaseSource: DataSource = {
@@ -247,7 +284,7 @@ export const supabaseSource: DataSource = {
     const all = { ...q, filters: {} };
     const [events, clicked] = await Promise.all([
       eventRows(all, q, [q.from]),
-      behavior<NamedRow>(q.projectId, q, {}, "clicks"),
+      perProject<NamedRow>(q.projectId, q, {}, "clicks"),
     ]);
     const event = [...new Set([...events.filter((e) => e.kind === "custom").map((e) => e.name), ...clicked.slice(0, 50).map((c) => c.name)])].sort();
     return { country: country!, device: device!, browser: browser!, channel: channel!, campaign: campaign!, path: path!, event, plan: [] };
@@ -270,20 +307,33 @@ export const supabaseSource: DataSource = {
         }),
       ) as Collections[C][];
     }
-    if (collection === "annotations") {
-      const query = supabase().from("annotations").select("*");
-      const rows = unwrap<{ id: string; project_id: string; date: string; text: string; tag: Annotation["tag"] }[]>(
-        await (one ? query.eq("project_id", one) : query),
-      );
-      return rows.map(({ project_id, ...rest }): Annotation => ({ ...rest, projectId: project_id })) as Collections[C][];
-    }
+    if (isSaved(collection)) return (await saved(collection, projectId)) as Collections[C][];
     // The rest are edited in later phases.
     return [];
   },
 
-  goals: async () => ({ starts: [], granularity: "day", results: [] }),
-  funnel: notYet,
-  forms: notYet,
+  goals: async (q, compare) => {
+    const projects = await covered(q.projectId);
+    const zone = zoneOf(projects, q.projectId);
+    const granularity = granularityFor(q);
+    const starts = bucketStarts(q, granularity, zone);
+    const prev = previousRange(projects, q, compare, zone);
+    const [goals, current, before] = await Promise.all([
+      saved("goals", q.projectId),
+      goalRows(projects, q, starts, q.filters),
+      prev ? goalRows(projects, prev, [prev.from], q.filters) : null,
+    ]);
+    return { starts, granularity, results: toGoalResults(goals, current, before, starts.length) };
+  },
+
+  funnel: async (q, steps) => {
+    const p_steps = steps.map(({ kind, match }) => ({ kind, match }));
+    const rows = await perProject<{ step: number; sessions: number }>(q.projectId, q, q.filters, "funnel", { p_steps });
+    return steps.map((_, i) => rows.filter((r) => r.step === i + 1).reduce((sum, r) => sum + r.sessions, 0));
+  },
+
+  forms: async (q) => mergeForms(await perProject<FormRow>(q.projectId, q, q.filters, "forms")),
+
   events: async (q) => {
     const zone = zoneOf(await covered(q.projectId), q.projectId);
     const granularity = granularityFor(q);
@@ -291,17 +341,17 @@ export const supabaseSource: DataSource = {
     return { starts, granularity, rows: await eventRows(q, q, starts) };
   },
 
-  clicks: async (q) => counts(await behavior<NamedRow>(q.projectId, q, q.filters, "clicks")),
+  clicks: async (q) => counts(await perProject<NamedRow>(q.projectId, q, q.filters, "clicks")),
 
   clickMap: async (q, path) => {
     type Row = { x: number; y: number; page_height: number | null; name: string };
-    const rows = await behavior<Row>(q.projectId, q, q.filters, "click_map", { p_path: path });
+    const rows = await perProject<Row>(q.projectId, q, q.filters, "click_map", { p_path: path });
     return rows.map((r): ClickPoint => ({ x: r.x, y: r.y, name: r.name, pageHeight: r.page_height ?? undefined }));
   },
 
   scrollDepth: async (q, path) => {
     type Row = { depth: number; reached: number; views: number };
-    const rows = await behavior<Row>(q.projectId, q, q.filters, "scroll_depth", { p_path: path ?? null });
+    const rows = await perProject<Row>(q.projectId, q, q.filters, "scroll_depth", { p_path: path ?? null });
     return [25, 50, 75, 100].map((depth) => {
       const at = rows.filter((r) => r.depth === depth);
       const views = at.reduce((sum, r) => sum + r.views, 0);
@@ -309,9 +359,9 @@ export const supabaseSource: DataSource = {
     });
   },
 
-  links: async (q, kind) => counts(await behavior<NamedRow>(q.projectId, q, q.filters, "links", { p_kind: kind })),
+  links: async (q, kind) => counts(await perProject<NamedRow>(q.projectId, q, q.filters, "links", { p_kind: kind })),
 
-  pathGraph: async (q, path) => toPathGraph(await behavior<PathRow>(q.projectId, q, q.filters, "path_graph", { p_path: path }), path),
+  pathGraph: async (q, path) => toPathGraph(await perProject<PathRow>(q.projectId, q, q.filters, "path_graph", { p_path: path }), path),
 
   audience: notYet,
   retention: notYet,
@@ -321,6 +371,15 @@ export const supabaseSource: DataSource = {
   errors: notYet,
   admin: notYet,
   exportData: notYet,
-  save: notYet,
-  remove: notYet,
+  save: async (collection, item) => {
+    if (!isSaved(collection)) return notYet();
+    unwrap(await supabase().from(collection).upsert(toRow(item as Saved[keyof Saved])));
+  },
+
+  remove: async (collection, id) => {
+    if (!isSaved(collection)) return notYet();
+    // The access rules skip rows without an error, so ask what was deleted.
+    const rows = unwrap<unknown[]>(await supabase().from(collection).delete().eq("id", id).select("id"));
+    if (!rows.length) throw new Error("This could not be deleted.");
+  },
 };

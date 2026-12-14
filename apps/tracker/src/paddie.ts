@@ -223,6 +223,31 @@
   // Added before the link listener, so that leaving through a link sends both together.
   addEventListener("click", recordClick, true);
 
+  if (flag("data-track-forms", true)) {
+    // The name the site gave the form. Never anything filled into it. getAttribute, because a field
+    // called "name" or "id" would hide the form's own property.
+    const submitted = (form: Element | null, ok: boolean) => {
+      if (!form || form.closest("[data-track-ignore]")) return;
+      const name = form.getAttribute("data-track") || form.getAttribute("name") || form.getAttribute("id") || "form";
+      send("form_submit", { name: name.slice(0, 80), props: { ok } });
+    };
+    addEventListener("submit", (event) => submitted(event.target as Element, true), true);
+    // The browser rejects a form by firing "invalid" on each bad field. That also happens when a page
+    // merely checks a field, so it only counts straight after a press on a submit button.
+    let pressed: HTMLFormElement | null = null;
+    addEventListener("click", (event) => {
+      const button = (event.target as Element | null)?.closest?.("button,input") as HTMLInputElement | null;
+      if (button?.type !== "submit" && button?.type !== "image") return;
+      pressed = button.form;
+      setTimeout(() => (pressed = null));
+    }, true);
+    addEventListener("invalid", (event) => {
+      if (!pressed || (event.target as HTMLInputElement).form !== pressed) return;
+      submitted(pressed, false);
+      pressed = null;
+    }, true);
+  }
+
   const onInput = () => {
     settle();
     lastInput = Date.now();

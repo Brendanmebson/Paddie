@@ -94,7 +94,7 @@ export function Alerts() {
               if (draft.channel === "email" ? !EMAIL.test(draft.target) : !isWebhook(draft.target)) next.target = draft.channel === "email" ? "Enter an email address." : "Enter an https URL.";
               setError(next);
               if (Object.keys(next).length) return;
-              void alerts.save({ id: newId("alert"), projectId, metric: draft.metric, comparator: draft.comparator, threshold: percent ? threshold / 100 : threshold, channel: draft.channel, target: draft.target, enabled: true });
+              void alerts.save({ id: newId(), projectId, metric: draft.metric, comparator: draft.comparator, threshold: percent ? threshold / 100 : threshold, channel: draft.channel, target: draft.target, enabled: true });
               setDraft({ ...draft, threshold: "", target: "" });
             }}
           >

@@ -30,7 +30,7 @@ export function Annotations() {
               e.preventDefault();
               setTried(true);
               if (!draft.text.trim() || !draft.date) return;
-              void annotations.save({ id: newId("note"), projectId, date: draft.date, text: draft.text.trim(), tag: draft.tag });
+              void annotations.save({ id: newId(), projectId, date: draft.date, text: draft.text.trim(), tag: draft.tag });
               setDraft({ ...draft, text: "" });
               setTried(false);
             }}

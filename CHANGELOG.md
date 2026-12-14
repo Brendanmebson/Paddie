@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Phase 4: Conversions
+
+Added
+
+- Goals and funnels on real data, and conversion rate on Overview.
+- The tracker records form submissions, and forms the browser rejects. 3.8 KB gzipped.
+- Saved segments and segment comparison.
+- Annotations, shown on the daily charts.
+- `data-track-forms`.
+- A `paddie.segments` table, 12 pgTAP tests for a known flow, browser tests for forms, and a signed-in test that saves each item through the screens.
+
+Changed
+
+- The signed-in test builds before it sends its visits, so a slow build cannot age them out of the live figures.
+
+Known limit
+
+- A form turned down by the site's own script or server counts as submitted. Only the browser's own checks count as a failure.
+
+Checked
+
+- Tracker browser tests, unit tests, SQL tests, lint and typecheck pass locally.
+- The signed-in test passes locally against a stand-in for Supabase that runs the real migrations. CI runs it against Supabase itself.
+
 ### Phase 3: Behavior
 
 Added

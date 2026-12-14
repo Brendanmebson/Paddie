@@ -95,8 +95,7 @@ export function FilterBar() {
         </Button>
       )}
 
-      {/* Saved segments arrive in Phase 4. */}
-      {!LIVE && <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-1">
         <Menu>
           <MenuTrigger asChild>
             <Button variant="ghost" size="sm">
@@ -129,7 +128,7 @@ export function FilterBar() {
           <Icon icon={Columns2} />
           Compare segments
         </Button>
-      </div>}
+      </div>
 
       <Modal open={naming !== null} onOpenChange={(o) => !o && setNaming(null)} title="Save segment">
         <form
@@ -137,7 +136,7 @@ export function FilterBar() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!naming?.trim()) return;
-            void segments.save({ id: newId("segment"), projectId, name: naming.trim(), filters: query.filters });
+            void segments.save({ id: newId(), projectId, name: naming.trim(), filters: query.filters });
             setNaming(null);
           }}
         >

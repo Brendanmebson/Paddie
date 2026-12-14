@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
-type Sent = { session: string; events: { type: string; path: string; delta?: number; props?: Record<string, unknown>; utm?: object }[] };
+type Sent = { session: string; events: { type: string; path: string; delta?: number; props?: Record<string, unknown>; utm?: object; name?: string }[] };
 
 // Pinned, so the result does not depend on the machine's own zone (CI runs on UTC).
 test.use({ timezoneId: "Africa/Lagos" });
@@ -29,7 +29,11 @@ async function open(page: Page, init?: () => void, path = "/", html = HTML) {
     };
     // Beacons are not always visible to request interception, so send them as fetches.
     navigator.sendBeacon = (url, body) => (void fetch(url, { method: "POST", body, keepalive: true }), true);
-    addEventListener("click", (e) => e.preventDefault());
+    // Links are not followed and forms are not sent. A form's buttons keep their normal behaviour.
+    addEventListener("click", (e) => {
+      if (!(e.target as Element).closest?.("form")) e.preventDefault();
+    });
+    addEventListener("submit", (e) => e.preventDefault());
   });
   if (init) await page.addInitScript(init);
   await page.route("**/*", (route) => {
@@ -218,4 +222,51 @@ test("reports how far down each page was seen", async ({ page }) => {
   await scrollTo(3000);
   await scrollTo(0);
   expect(depths()).toEqual([25, 50, 100]);
+});
+
+const FORMS = `<!doctype html><title>Forms</title>
+<script src="/paddie.js" data-key="pk_live_test" data-api="http://api.test/ingest"></script>
+<form name="contact">
+  <input name="name" value="Ada Lovelace"><input name="id" value="42">
+  <input id="email" type="email" required><input id="phone" required>
+  <button id="send">Send</button>
+</form>
+<form id="newsletter" data-track-ignore><button id="quiet">Join</button></form>`;
+
+const forms = (sent: Sent[]) => all(sent).filter((e) => e.type === "form_submit");
+
+test("records a form submission by the form's name, and nothing typed into it", async ({ page }) => {
+  const sent = await open(page, undefined, "/", FORMS);
+  await wait(page, 1000);
+  await page.fill("#email", "ada@example.test");
+  await page.fill("#phone", "08012345678");
+  await page.click("#send");
+  await wait(page, 3000);
+  expect(forms(sent).map((e) => [e.name, e.props])).toEqual([["contact", { ok: true }]]);
+  expect(JSON.stringify(sent)).not.toMatch(/Ada|ada@|0801/);
+});
+
+test("records one failure when the browser rejects a form", async ({ page }) => {
+  const sent = await open(page, undefined, "/", FORMS);
+  await wait(page, 1000);
+  await page.click("#send");
+  await wait(page, 3000);
+  expect(forms(sent).map((e) => [e.name, e.props])).toEqual([["contact", { ok: false }]]);
+});
+
+test("ignores a page checking its own fields, and ignored forms", async ({ page }) => {
+  const sent = await open(page, undefined, "/", FORMS);
+  await wait(page, 1000);
+  await page.evaluate(() => document.querySelector("form")!.checkValidity());
+  await page.click("#quiet");
+  await wait(page, 3000);
+  expect(forms(sent)).toEqual([]);
+});
+
+test("can have form tracking turned off", async ({ page }) => {
+  const sent = await open(page, undefined, "/", FORMS.replace("data-api", 'data-track-forms="false" data-api'));
+  await wait(page, 1000);
+  await page.click("#send");
+  await wait(page, 3000);
+  expect(forms(sent)).toEqual([]);
 });

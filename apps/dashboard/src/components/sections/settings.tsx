@@ -107,7 +107,7 @@ function Keys({ project }: { project: Project }) {
   const keys = useCollection("keys", project.id);
   const [confirm, setConfirm] = useState<{ key: WriteKey; rotate: boolean } | null>(null);
   const create = async () => {
-    const id = newId("key");
+    const id = newId();
     await keys.save({ id, projectId: project.id, key: newWriteKey(), createdAt: Date.now(), revokedAt: null });
   };
   return (
@@ -256,7 +256,7 @@ function Members({ project }: { project: Project }) {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError("Enter an email address.");
           if (members.items?.some((m) => m.email === email.toLowerCase())) return setError("That person already has access.");
           setError("");
-          void members.save({ id: newId("member"), projectId: project.id, email: email.toLowerCase(), role });
+          void members.save({ id: newId(), projectId: project.id, email: email.toLowerCase(), role });
           setEmail("");
         }}
       >

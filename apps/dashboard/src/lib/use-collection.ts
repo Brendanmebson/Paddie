@@ -22,4 +22,5 @@ export function useCollection<C extends CollectionName>(collection: C, projectId
   };
 }
 
-export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`;
+/** A real UUID, because the database uses it as the row's own id. */
+export const newId = () => crypto.randomUUID();

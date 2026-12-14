@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(75);
 
 -- Fixtures: A owns project A (with an editor and a viewer); B owns project B.
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'rls-a@example.test'), ('00000000-0000-0000-0000-00000000000b', 'rls-b@example.test'), ('00000000-0000-0000-0000-00000000000e', 'rls-e@example.test'), ('00000000-0000-0000-0000-0000000000ff', 'rls-v@example.test');
@@ -15,6 +15,7 @@ insert into paddie.reports (project_id, name, kind) values ('10000000-0000-0000-
 insert into paddie.dashboards (project_id, name) values ('10000000-0000-0000-0000-00000000000a', 'd');
 insert into paddie.alerts (project_id, metric, comparator, threshold, channel, target) values ('10000000-0000-0000-0000-00000000000a', 'sessions', 'below', 1, 'email', 'x@example.test');
 insert into paddie.annotations (project_id, date, text) values ('10000000-0000-0000-0000-00000000000a', current_date, 'n');
+insert into paddie.segments (project_id, name) values ('10000000-0000-0000-0000-00000000000a', 's');
 insert into paddie.rollup_hourly (project_id, bucket) values ('10000000-0000-0000-0000-00000000000a', now());
 insert into paddie.rollup_daily (project_id, bucket) values ('10000000-0000-0000-0000-00000000000a', current_date);
 insert into paddie.projects (id, owner_id, name, slug, primary_domain) values ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', 'Project b', 'rls-b', 'b.example.test');
@@ -27,6 +28,7 @@ insert into paddie.reports (project_id, name, kind) values ('10000000-0000-0000-
 insert into paddie.dashboards (project_id, name) values ('10000000-0000-0000-0000-00000000000b', 'd');
 insert into paddie.alerts (project_id, metric, comparator, threshold, channel, target) values ('10000000-0000-0000-0000-00000000000b', 'sessions', 'below', 1, 'email', 'x@example.test');
 insert into paddie.annotations (project_id, date, text) values ('10000000-0000-0000-0000-00000000000b', current_date, 'n');
+insert into paddie.segments (project_id, name) values ('10000000-0000-0000-0000-00000000000b', 's');
 insert into paddie.rollup_hourly (project_id, bucket) values ('10000000-0000-0000-0000-00000000000b', now());
 insert into paddie.rollup_daily (project_id, bucket) values ('10000000-0000-0000-0000-00000000000b', current_date);
 insert into paddie.project_members values ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000e', 'editor'), ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000ff', 'viewer');
@@ -57,6 +59,9 @@ select is((select count(*) from paddie.alerts where project_id = '10000000-0000-
 select ok((select count(*) from paddie.alerts where project_id = '10000000-0000-0000-0000-00000000000a') > 0, 'A can read own alerts');
 select is((select count(*) from paddie.annotations where project_id = '10000000-0000-0000-0000-00000000000b'), 0::bigint, 'A cannot read annotations of another project');
 select ok((select count(*) from paddie.annotations where project_id = '10000000-0000-0000-0000-00000000000a') > 0, 'A can read own annotations');
+select is((select count(*) from paddie.segments where project_id = '10000000-0000-0000-0000-00000000000b'), 0::bigint, 'A cannot read segments of another project');
+select ok((select count(*) from paddie.segments where project_id = '10000000-0000-0000-0000-00000000000a') > 0, 'A can read own segments');
+select throws_ok($q$insert into paddie.segments (project_id, name) values ('10000000-0000-0000-0000-00000000000b', 'x')$q$, '42501', null, 'A cannot add a segment to project B');
 select is((select count(*) from paddie.rollup_hourly where project_id = '10000000-0000-0000-0000-00000000000b'), 0::bigint, 'A cannot read rollup_hourly of another project');
 select ok((select count(*) from paddie.rollup_hourly where project_id = '10000000-0000-0000-0000-00000000000a') > 0, 'A can read own rollup_hourly');
 select is((select count(*) from paddie.rollup_daily where project_id = '10000000-0000-0000-0000-00000000000b'), 0::bigint, 'A cannot read rollup_daily of another project');
@@ -84,6 +89,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';
 select lives_ok($q$insert into paddie.goals (project_id, name, kind, match) values ('10000000-0000-0000-0000-00000000000a', 'e', 'url', '/x')$q$, 'editor can add a goal');
+select lives_ok($q$insert into paddie.segments (project_id, name) values ('10000000-0000-0000-0000-00000000000a', 'e')$q$, 'editor can add a segment');
 select is_empty($q$update paddie.projects set name = 'x' where id = '10000000-0000-0000-0000-00000000000a' returning 1$q$, 'editor cannot change project settings');
 select throws_ok($q$insert into paddie.project_keys (project_id) values ('10000000-0000-0000-0000-00000000000a')$q$, '42501', null, 'editor cannot create keys');
 select is_empty($q$select 1 from paddie.audit_log$q$, 'editor cannot read the audit log');
@@ -93,6 +99,7 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ff';
 select ok((select count(*) from paddie.events where project_id = '10000000-0000-0000-0000-00000000000a') > 0, 'viewer can read events');
 select is_empty($q$select 1 from paddie.alerts$q$, 'viewer cannot read alerts');
 select throws_ok($q$insert into paddie.goals (project_id, name, kind, match) values ('10000000-0000-0000-0000-00000000000a', 'v', 'url', '/')$q$, '42501', null, 'viewer cannot add a goal');
+select throws_ok($q$insert into paddie.segments (project_id, name) values ('10000000-0000-0000-0000-00000000000a', 'v')$q$, '42501', null, 'viewer cannot add a segment');
 select is_empty($q$delete from paddie.goals returning 1$q$, 'viewer cannot delete goals');
 select is_empty($q$update paddie.project_members set role = 'editor' where user_id = '00000000-0000-0000-0000-0000000000ff' returning 1$q$, 'viewer cannot promote themselves');
 reset role;
@@ -109,6 +116,7 @@ select throws_ok($q$select 1 from paddie.reports$q$, '42501', null, 'signed-out 
 select throws_ok($q$select 1 from paddie.dashboards$q$, '42501', null, 'signed-out visitors cannot read dashboards');
 select throws_ok($q$select 1 from paddie.alerts$q$, '42501', null, 'signed-out visitors cannot read alerts');
 select throws_ok($q$select 1 from paddie.annotations$q$, '42501', null, 'signed-out visitors cannot read annotations');
+select throws_ok($q$select 1 from paddie.segments$q$, '42501', null, 'signed-out visitors cannot read segments');
 select throws_ok($q$select 1 from paddie.rollup_hourly$q$, '42501', null, 'signed-out visitors cannot read rollup_hourly');
 select throws_ok($q$select 1 from paddie.rollup_daily$q$, '42501', null, 'signed-out visitors cannot read rollup_daily');
 select throws_ok($q$select 1 from paddie.audit_log$q$, '42501', null, 'signed-out visitors cannot read audit_log');

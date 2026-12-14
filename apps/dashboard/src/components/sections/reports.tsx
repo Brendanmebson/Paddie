@@ -101,7 +101,7 @@ export function Reports() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim() || projectId === "all") return;
-            void reports.save({ id: newId("report"), projectId, name: name.trim(), createdAt: Date.now(), config: { ...config, filters: query.filters } });
+            void reports.save({ id: newId(), projectId, name: name.trim(), createdAt: Date.now(), config: { ...config, filters: query.filters } });
             setName("");
           }}
         >

@@ -6,7 +6,7 @@
 
 Self-hosted analytics for every website and app you own. The full specification is in [PADDIE.md](PADDIE.md) and the design decisions are in [DESIGN.md](DESIGN.md).
 
-The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic and Behavior from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
+The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions and Annotations from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
 
 ## Run it
 
@@ -69,13 +69,20 @@ Then sign in and use the **+** button to add a project. It shows the snippet and
         data-api="https://<ref>.supabase.co/functions/v1/paddie-ingest"></script>
 ```
 
-The tracker sends page views, visible time on page, in-page navigation, clicks, scroll depth, outbound links and downloads.
+The tracker sends page views, visible time on page, in-page navigation, clicks, scroll depth, form submissions, outbound links and downloads.
 
 - Name a click with `data-track="signup-button"`. Add `data-track-ignore` to leave an element out, or `data-auto-clicks="false"` on the script to record only named ones.
 - Text is read only from buttons, links and labels, never from form fields or other content.
+- A form is reported by its `data-track`, `name` or `id`, with whether it was submitted or rejected by the browser. Nothing typed into it is read. A form your server or script turns down still counts as submitted. `data-track-ignore` or `data-track-forms="false"` turns this off.
 - Report site searches with `paddie.track("search", { term })` to see them under Site search.
 
- It exposes `paddie.track`, `pageview`, `identify`, `optOut` and `optIn`, honours Do Not Track and Global Privacy Control, and ignores automated browsers.
+It exposes `paddie.track`, `pageview`, `identify`, `optOut` and `optIn`, honours Do Not Track and Global Privacy Control, and ignores automated browsers.
+
+## Goals and funnels
+
+- A goal or funnel step is either a page path, matched exactly, or an event name: a `paddie.track` name, a `data-track` name, or a form's name. Events sent with `{ ok: false }` do not count.
+- A session counts once for each goal. If its events carry a `value`, that is used in place of the goal's own.
+- A funnel step counts only after the steps before it, in order, within one session.
 
 ## Database
 

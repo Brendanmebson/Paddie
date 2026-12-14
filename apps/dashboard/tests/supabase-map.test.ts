@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { mergeCounts, mergeEvents, mergeRealtime, mergeRows, toPage, toPathGraph, toTotals, type ReportRow } from "@/data/supabase/map";
+import {
+  fromRow,
+  mergeCounts,
+  mergeEvents,
+  mergeForms,
+  mergeRealtime,
+  mergeRows,
+  toGoalResults,
+  toPage,
+  toPathGraph,
+  toRow,
+  toTotals,
+  withGoals,
+  type GoalRow,
+  type ReportRow,
+} from "@/data/supabase/map";
 
 const row = (over: Partial<ReportRow> = {}): ReportRow => ({
   bucket: 0, key: "", users: 3, sessions: 4, pageviews: 5, bounces: 2, duration_ms: 77000, entrances: 0, exits: 0, ...over,
@@ -46,4 +61,44 @@ it("draws the busiest pages before and after, and adds up the rest", () => {
   expect(graph.links).toHaveLength(7);
   expect(graph.links.at(-1)).toMatchObject({ source: "/", target: "Other pages\u0001next", value: 9 });
   expect(graph.links[0]).toEqual({ source: "Entrance\u0001prev", target: "/", value: 3 });
+});
+
+describe("goal figures", () => {
+  const goal = { id: "g", projectId: "p", name: "Signup", kind: "event" as const, match: "signup", value: 5 };
+  // Position 0 is the whole range, then one per chart bucket.
+  const rows: GoalRow[] = [
+    { goal_id: "g", conversions: [2, 2, 0], value: [10, 10, 0], sessions: null },
+    { goal_id: null, conversions: [2, 2, 0], value: [0, 0, 0], sessions: [8, 4, 4] },
+  ];
+
+  it("adds conversions, rate and revenue to a bucket", () => {
+    expect(withGoals(toTotals(row()), rows, 1, false)).toMatchObject({ conversions: 2, conversionRate: 0.5, revenue: 10 });
+    expect(withGoals(toTotals(row()), rows, 2, false)).toMatchObject({ conversions: 0, conversionRate: 0 });
+  });
+
+  it("gives no combined revenue, since currencies differ", () => {
+    expect(withGoals(toTotals(row()), [...rows, ...rows], 0, true)).toMatchObject({ conversions: 4, conversionRate: 0.25, revenue: Number.NaN });
+  });
+
+  it("measures each goal against its own project, and against before", () => {
+    const current = new Map([["p", rows]]);
+    const previous = new Map<string, GoalRow[]>([["p", [{ goal_id: null, conversions: [0], value: [0], sessions: [4] }]]]);
+    const unused = { ...goal, id: "h" };
+    expect(toGoalResults([goal, unused, { ...goal, projectId: "other" }], current, previous, 2)).toEqual([
+      { goal, conversions: 2, rate: 0.25, value: 10, previousRate: 0, series: [2, 0] },
+      { goal: unused, conversions: 0, rate: 0, value: 0, previousRate: 0, series: [0, 0] },
+    ]);
+    expect(toGoalResults([goal], current, null, 2)[0]?.previousRate).toBeNull();
+  });
+});
+
+it("stores saved items under project_id, and reads them back", () => {
+  const goal = { id: "g", projectId: "p", name: "Thanks", kind: "url" as const, match: "/thanks", value: 0 };
+  expect(toRow(goal)).toEqual({ id: "g", project_id: "p", name: "Thanks", kind: "url", match: "/thanks", value: 0 });
+  expect(fromRow("goals", { ...toRow(goal), value: null } as never)).toEqual(goal);
+});
+
+it("adds up forms of the same name, busiest first", () => {
+  const rows = [{ form: "news", success: 1, failure: 0 }, { form: "contact", success: 1, failure: 1 }, { form: "contact", success: 2, failure: 0 }];
+  expect(mergeForms(rows)).toEqual([{ form: "contact", success: 3, failure: 1 }, { form: "news", success: 1, failure: 0 }]);
 });

@@ -244,7 +244,7 @@ function PageDetail({ path, onFilter }: { path: string; projectId: string; onFil
   );
   return (
     <div className="flex flex-col gap-3">
-      <MetricStrip count={2} metrics={summary && [metricFrom("sessions", summary), metricFrom(LIVE ? "pagesPerSession" : "conversionRate", summary)]} />
+      <MetricStrip count={2} metrics={summary && [metricFrom("sessions", summary), metricFrom("conversionRate", summary)]} />
       <ChartPanel title="Sessions that viewed this page" data={chart} height={180} />
       <Panel title="Scroll depth">
         {!scroll ? (

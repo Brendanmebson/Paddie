@@ -89,7 +89,7 @@ export function Dashboards() {
                 ))}
               </Select>
             )}
-            <Button size="sm" variant="primary" onClick={() => save([...current.layout, { id: newId("widget"), ...adding, width: adding.kind === "metric" ? 1 : 2 }])}>
+            <Button size="sm" variant="primary" onClick={() => save([...current.layout, { id: newId(), ...adding, width: adding.kind === "metric" ? 1 : 2 }])}>
               Add widget
             </Button>
           </div>
@@ -157,7 +157,7 @@ export function Dashboards() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!creating?.trim()) return;
-            const dashboard: Dashboard = { id: newId("dashboard"), projectId, name: creating.trim(), isDefault: false, layout: [] };
+            const dashboard: Dashboard = { id: newId(), projectId, name: creating.trim(), isDefault: false, layout: [] };
             void dashboards.save(dashboard);
             setSelectedId(dashboard.id);
             setCreating(null);
