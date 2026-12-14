@@ -34,6 +34,11 @@ alter table paddie.migrations enable row level security;`);
     run(`begin;\n${sql}\ninsert into paddie.migrations (name) values ('${name.replaceAll("'", "''")}');\ncommit;`);
     console.log(`applied ${name}`);
   }
+  // Where the scheduler sends alerts and reports to be delivered.
+  const ref = readFileSync(new URL("../supabase/.temp/project-ref", import.meta.url), "utf8").trim();
+  if (!/^[a-z0-9]+$/.test(ref)) throw new Error("The linked project ref does not look right.");
+  run(`insert into paddie_private.settings values ('notify_url', 'https://${ref}.supabase.co/functions/v1/paddie-notify')
+on conflict (key) do update set value = excluded.value;`);
   console.log("PADDIE's schema is up to date.");
 } finally {
   rmSync(work, { recursive: true, force: true });

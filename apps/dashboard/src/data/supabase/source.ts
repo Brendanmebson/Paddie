@@ -14,6 +14,9 @@ import {
   type AudienceRow,
   type RetentionRow,
   isSaved,
+  ORDER,
+  toDelivery,
+  type NotificationRow,
   mergeCounts,
   mergeEvents,
   mergeForms,
@@ -191,8 +194,8 @@ async function seriesOf(projects: Project[], q: Query, range: Range, starts: num
 }
 
 async function saved<C extends keyof Saved>(collection: C, projectId: string): Promise<Saved[C][]> {
-  const query = supabase().from(collection).select("*").order(collection === "annotations" ? "date" : "name");
-  const rows = unwrap<{ project_id: string }[]>(await (projectId === "all" ? query : query.eq("project_id", projectId)));
+  const query = supabase().from(collection).select("*").order(ORDER[collection]);
+  const rows = unwrap<Parameters<typeof fromRow>[1][]>(await (projectId === "all" ? query : query.eq("project_id", projectId)));
   return rows.map((row) => fromRow(collection, row));
 }
 
@@ -331,6 +334,12 @@ export const supabaseSource: DataSource = {
     return { country: country!, device: device!, browser: browser!, channel: channel!, campaign: campaign!, path: path!, event, plan: [] };
   },
 
+  deliveries: async (projectId) => {
+    const query = supabase().from("notifications").select("*").order("created_at", { ascending: false }).limit(30);
+    const rows = unwrap<NotificationRow[]>(await (projectId === "all" ? query : query.eq("project_id", projectId)));
+    return rows.map(toDelivery);
+  },
+
   list: async <C extends keyof Collections>(collection: C, projectId: string) => {
     const one = projectId === "all" ? null : projectId;
     if (collection === "keys") {
@@ -446,7 +455,7 @@ export const supabaseSource: DataSource = {
   exportData: notYet,
   save: async (collection, item) => {
     if (!isSaved(collection)) return notYet();
-    unwrap(await supabase().from(collection).upsert(toRow(item as Saved[keyof Saved])));
+    unwrap(await supabase().from(collection).upsert(toRow(collection, item as Saved[typeof collection])));
   },
 
   remove: async (collection, id) => {

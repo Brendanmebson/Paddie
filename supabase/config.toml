@@ -417,3 +417,7 @@ enabled = true
 [functions.paddie-ingest]
 # Public: the write key and origin are checked instead of a JWT.
 verify_jwt = false
+
+[functions.paddie-notify]
+# Called by the database's scheduler with its own secret instead of a JWT.
+verify_jwt = false

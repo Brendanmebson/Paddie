@@ -143,8 +143,8 @@ try {
   await page.getByTestId("active-now").getByText("3", { exact: true }).waitFor();
 
   // Sections from later phases must not show the demo's figures.
-  await page.goto(`${base}/reports?project=${project.id}`);
-  await page.getByText("Arrives in Phase 7").waitFor();
+  await page.goto(`${base}/settings?project=${project.id}`);
+  await page.getByText("Arrives in a later phase").waitFor();
 
   // None of the three visitors can be recognised again, and the screen says so.
   await page.goto(`${base}/audience?project=${project.id}&range=today`);
@@ -217,6 +217,46 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "Delete annotation New pricing page" }).click();
   await page.getByText("No annotations").waitFor();
+
+  // A report: saved, given a schedule, and both still there after loading again.
+  const reports = `${base}/reports?project=${project.id}&range=today`;
+  await page.goto(reports);
+  await page.getByLabel("Dimension").selectOption("country");
+  await page.getByRole("cell", { name: "Nigeria" }).first().waitFor();
+  await page.getByLabel("Report name").fill("By country");
+  await page.getByRole("button", { name: "Save report" }).click();
+  await page.getByRole("button", { name: "Schedule report By country" }).click();
+  const schedule = dialog("Schedule By country");
+  await schedule.getByLabel("Email address").fill("me@example.test");
+  await schedule.getByRole("button", { name: "Save schedule" }).click();
+  await schedule.waitFor({ state: "hidden" });
+  await page.reload();
+  await page.getByRole("cell", { name: "Mondays at 08:00, by email" }).waitFor();
+
+  await page.goto(`${base}/dashboards?project=${project.id}&range=today`);
+  await page.getByRole("button", { name: "New dashboard" }).click();
+  await dialog("New dashboard").getByLabel("Name", { exact: true }).fill("Daily");
+  await dialog("New dashboard").getByRole("button", { name: "Create" }).click();
+  await page.getByRole("button", { name: "Add widget" }).click();
+  await page.getByRole("button", { name: "Remove Headline figure widget 1" }).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: "Remove Headline figure widget 1" }).waitFor();
+
+  const alerts = `${base}/alerts?project=${project.id}`;
+  await page.goto(alerts);
+  await page.getByLabel("Threshold").fill("1");
+  await page.getByLabel("Over the last").selectOption("hour");
+  await page.getByLabel("Email address").fill("me@example.test");
+  await page.getByRole("button", { name: "Add alert" }).click();
+  await page.getByRole("cell", { name: "Sessions below 1, over an hour" }).waitFor();
+  // What the scheduler would write when one fires, as it shows to the person.
+  await call("/rest/v1/notifications", {
+    project_id: project.id, kind: "alert", channel: "email", target: "me@example.test", error: "Email is not set up yet.", attempts: 5,
+    payload: { metric: "sessions", comparator: "below", threshold: 1, value: 0, period: "hour" },
+  });
+  await page.reload();
+  await page.getByRole("cell", { name: "Email is not set up yet." }).waitFor();
+  await page.getByText("Sessions was 0, below 1").first().waitFor();
 
   await page.goto(`${base}/overview?project=${project.id}&range=today&country=Nigeria`);
   await page.getByRole("button", { name: "Segments", exact: true }).click();

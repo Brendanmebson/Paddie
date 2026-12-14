@@ -5,6 +5,7 @@ import type { CohortRow, PageStats, Totals } from "@/lib/aggregate";
 import type {
   CollectionName,
   Collections,
+  Delivery,
   DimensionId,
   Funnel,
   Goal,
@@ -127,6 +128,9 @@ export type DataSource = {
   filterOptions(query: Query): Promise<FilterOptions>;
   admin(): Promise<Admin>;
   exportData(projectId: string): Promise<ExportData>;
+
+  /** The latest alerts and scheduled reports that were due, newest first. */
+  deliveries(projectId: string): Promise<Delivery[]>;
 
   list<C extends CollectionName>(collection: C, projectId: string): Promise<Collections[C][]>;
   save<C extends CollectionName>(collection: C, item: Collections[C]): Promise<void>;

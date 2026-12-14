@@ -540,6 +540,8 @@ export const seedSource: DataSource = {
       };
     }),
 
+  // Nothing is ever sent from the demo.
+  deliveries: () => respond(() => []),
   list: (collection, projectId) => respond(() => items(collection, projectId)),
 
   save: (collection, item) =>

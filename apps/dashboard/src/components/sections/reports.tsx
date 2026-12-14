@@ -1,13 +1,14 @@
 "use client";
 
-import { Download, FileText, Play, Save, Trash2 } from "lucide-react";
+import { Clock, Download, FileText, Play, Save, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { dataSource } from "@/data";
-import type { DimensionId, MetricId, ReportConfig } from "@/data/types";
+import type { DimensionId, MetricId, ReportConfig, SavedReport } from "@/data/types";
 import { downloadFile, fileSlug, toCsv } from "@/lib/csv";
 import { dayKey, formatDate, granularityFor } from "@/lib/dates";
 import { METRIC_IDS, METRICS } from "@/lib/format";
 import { FILTER_KEYS, useDashboard } from "@/lib/state";
+import { LIVE } from "@/lib/supabase/env";
 import { newId, useCollection } from "@/lib/use-collection";
 import { useData } from "@/lib/use-data";
 import { ChartPanel } from "../data/chart-panel";
@@ -18,17 +19,23 @@ import { Field, Input, Select } from "../ui/field";
 import { Icon } from "../ui/icon";
 import { EmptyState, Panel } from "../ui/panel";
 import { columnChart, rankChart, trendChart } from "./charts";
+import { ScheduleDialog, scheduleText } from "./schedule";
 
 const DIMENSIONS: [DimensionId, string][] = [
   ["date", "Date"], ["channel", "Channel"], ["path", "Page"], ["entry", "Entry page"], ["referrer", "Referrer"], ["campaign", "Campaign"],
   ["source", "UTM source"], ["country", "Country"], ["city", "City"], ["device", "Device"], ["browser", "Browser"], ["os", "Operating system"],
 ];
 
+/** Worked out for whole periods only on real data, so a report by page or country cannot show them. */
+const BY_DATE_ONLY = new Set<MetricId>(["conversions", "conversionRate", "revenue", "newUsers"]);
+const fits = (dimension: DimensionId, metric: MetricId) => !LIVE || dimension === "date" || !BY_DATE_ONLY.has(metric);
+
 export function Reports() {
   const { query, timezone, projectId, version, key, currency, update } = useDashboard();
   const reports = useCollection("reports");
   const [config, setConfig] = useState<ReportConfig>({ dimension: "channel", metrics: ["sessions", "users"], chart: "bar", filters: {} });
   const [name, setName] = useState("");
+  const [scheduling, setScheduling] = useState<SavedReport | null>(null);
 
   const label = DIMENSIONS.find(([d]) => d === config.dimension)?.[1] ?? config.dimension;
   const rows = useData(`report|${key}|${config.dimension}`, () => dataSource.breakdown(query, config.dimension, "off"), version);
@@ -68,8 +75,12 @@ export function Reports() {
         <div className="grid gap-4 md:grid-cols-[12rem_12rem_1fr]">
           <Field label="Dimension">
             {(p) => (
-              <Select {...p} value={config.dimension} onChange={(e) => setConfig({ ...config, dimension: e.target.value as DimensionId })}>
-                {DIMENSIONS.map(([value, text]) => (
+              <Select {...p} value={config.dimension} onChange={(e) => {
+                  const dimension = e.target.value as DimensionId;
+                  const metrics = config.metrics.filter((m) => fits(dimension, m));
+                  setConfig({ ...config, dimension, metrics: metrics.length ? metrics : ["sessions"] });
+                }}>
+                {DIMENSIONS.filter(([value]) => !LIVE || value !== "city").map(([value, text]) => (
                   <option key={value} value={value}>{text}</option>
                 ))}
               </Select>
@@ -87,7 +98,7 @@ export function Reports() {
           <fieldset>
             <legend className="mb-1 text-xs font-medium text-text-2">Metrics (the first one selected is charted)</legend>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {METRIC_IDS.map((m) => (
+              {METRIC_IDS.filter((m) => fits(config.dimension, m)).map((m) => (
                 <label key={m} className="flex items-center gap-1.5 text-sm text-text-2">
                   <input type="checkbox" className="size-3.5 accent-[var(--accent)]" checked={config.metrics.includes(m)} onChange={() => toggle(m)} />
                   {METRICS[m].label}
@@ -129,7 +140,7 @@ export function Reports() {
         <DataTable label="Report data" rows={named} columns={columns} rowKey={(r) => r.key} pageSize={12} />
       </Panel>
 
-      <Panel id="saved" title="Saved reports" subtitle="Scheduled email delivery arrives in a later phase">
+      <Panel id="saved" title="Saved reports" subtitle="Schedule a report to have it sent each day, week or month">
         <DataTable
           label="Saved reports"
           searchable={false}
@@ -144,6 +155,7 @@ export function Reports() {
             { header: "Name", value: (r) => r.name },
             { header: "Dimension", value: (r) => DIMENSIONS.find(([d]) => d === r.config.dimension)?.[1] ?? r.config.dimension },
             { header: "Metrics", value: (r) => r.config.metrics.map((m) => METRICS[m].label).join(", ") },
+            { header: "Schedule", value: (r) => scheduleText(r.schedule) },
             { header: "Created", numeric: true, value: (r) => r.createdAt, cell: (r) => formatDate(r.createdAt, timezone) },
             {
               header: "Actions",
@@ -165,6 +177,10 @@ export function Reports() {
                     <Icon icon={Play} />
                     Open
                   </Button>
+                  <Button size="sm" aria-label={`Schedule report ${r.name}`} onClick={() => setScheduling(r)}>
+                    <Icon icon={Clock} />
+                    Schedule
+                  </Button>
                   <Button variant="ghost" size="icon" className="size-7" aria-label={`Delete report ${r.name}`} onClick={() => void reports.remove(r.id)}>
                     <Icon icon={Trash2} />
                   </Button>
@@ -174,6 +190,16 @@ export function Reports() {
           ]}
         />
       </Panel>
+      {scheduling && (
+        <ScheduleDialog
+          report={scheduling}
+          onClose={() => setScheduling(null)}
+          onSave={async (schedule) => {
+            await reports.save({ ...scheduling, schedule });
+            setScheduling(null);
+          }}
+        />
+      )}
     </>
   );
 }

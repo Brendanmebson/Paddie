@@ -2,7 +2,7 @@
 import { VITALS, type VitalName } from "@paddie/shared";
 import type { PageStats, Totals } from "@/lib/aggregate";
 import type { Audience, CountRow, ErrorGroup, EventRow, FormRow, GoalResult, PathGraph, Realtime, Retention, VitalResult } from "../source";
-import type { Annotation, Funnel, Goal, Project, Segment } from "../types";
+import type { Annotation, Funnel, Goal, Project, Segment, Alert, Dashboard, Delivery, SavedReport } from "../types";
 
 export type ReportRow = {
   bucket: number;
@@ -37,7 +37,7 @@ export const toProject = (row: ProjectRow): Project => ({
   currency: row.currency,
   plan: row.plan,
   retentionDays: row.retention_days,
-  createdAt: Date.parse(row.created_at),
+  createdAt: Date.parse(row.created_at!),
 });
 
 const FIGURES = ["users", "sessions", "pageviews", "bounces", "duration_ms", "entrances", "exits"] as const;
@@ -203,20 +203,82 @@ export function toGoalResults(
 }
 
 /** The collections that are stored as rows of the same name, with `projectId` as `project_id`. */
-export type Saved = { goals: Goal; funnels: Funnel; annotations: Annotation; segments: Segment };
+export type Saved = {
+  goals: Goal;
+  funnels: Funnel;
+  annotations: Annotation;
+  segments: Segment;
+  alerts: Alert;
+  reports: SavedReport;
+  dashboards: Dashboard;
+};
 
 export const isSaved = (collection: string): collection is keyof Saved =>
-  ["goals", "funnels", "annotations", "segments"].includes(collection);
+  ["goals", "funnels", "annotations", "segments", "alerts", "reports", "dashboards"].includes(collection);
 
-export function toRow<T extends Saved[keyof Saved]>({ projectId, ...rest }: T) {
+/** What each list is sorted by. */
+export const ORDER: Record<keyof Saved, string> = {
+  goals: "name", funnels: "name", annotations: "date", segments: "name", alerts: "metric", reports: "name", dashboards: "name",
+};
+
+type Row = Record<string, unknown> & { project_id: string };
+
+export function toRow<C extends keyof Saved>(collection: C, item: Saved[C]): Row {
+  if (collection === "reports") {
+    const { id, projectId, name, createdAt, config, schedule } = item as SavedReport;
+    return {
+      id, name, config, project_id: projectId, kind: config.chart, created_at: new Date(createdAt).toISOString(),
+      send_every: schedule?.every ?? null, send_hour: schedule?.hour ?? 8, channel: schedule?.channel ?? null, target: schedule?.target ?? null,
+    };
+  }
+  if (collection === "dashboards") {
+    const { projectId, isDefault, ...rest } = item as Dashboard;
+    return { ...rest, project_id: projectId, is_default: isDefault };
+  }
+  const { projectId, ...rest } = item;
   return { ...rest, project_id: projectId };
 }
 
-export function fromRow<C extends keyof Saved>(collection: C, { project_id, ...rest }: { project_id: string }): Saved[C] {
+export function fromRow<C extends keyof Saved>(collection: C, { project_id, ...rest }: Row): Saved[C] {
+  const row = rest as { value?: number | null; threshold?: number | string; id?: string; name?: string; config?: unknown; created_at?: string; send_every?: string | null; send_hour?: number; channel?: string; target?: string };
+  let item: Record<string, unknown> = { ...row, projectId: project_id };
   // A goal without a value is stored as null.
-  const item = { ...rest, projectId: project_id, ...(collection === "goals" && { value: Number((rest as { value?: number | null }).value ?? 0) }) };
+  if (collection === "goals") item.value = Number(row.value ?? 0);
+  if (collection === "alerts") item.threshold = Number(row.threshold);
+  if (collection === "dashboards") {
+    const { is_default, ...others } = item;
+    item = { ...others, isDefault: is_default };
+  }
+  if (collection === "reports") {
+    item = {
+      id: row.id, projectId: project_id, name: row.name, config: row.config, createdAt: Date.parse(row.created_at!),
+      ...(row.send_every && { schedule: { every: row.send_every, hour: row.send_hour, channel: row.channel, target: row.target } }),
+    };
+  }
   return item as unknown as Saved[C];
 }
+
+export type NotificationRow = {
+  id: string;
+  project_id: string;
+  kind: Delivery["kind"];
+  channel: Delivery["channel"];
+  created_at: string;
+  sent_at: string | null;
+  error: string | null;
+  payload: Delivery["payload"];
+};
+
+export const toDelivery = (row: NotificationRow): Delivery => ({
+  id: row.id,
+  projectId: row.project_id,
+  kind: row.kind,
+  channel: row.channel,
+  at: Date.parse(row.created_at),
+  sent: row.sent_at !== null,
+  error: row.error,
+  payload: row.payload,
+});
 
 export const toPage = (row: ReportRow): PageStats => ({
   path: row.key,

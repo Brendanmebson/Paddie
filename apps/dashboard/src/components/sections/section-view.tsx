@@ -49,10 +49,7 @@ const VIEWS: Record<string, ComponentType> = {
 const WORKS_WITHOUT_EVENTS = new Set(["settings", "admin", "alerts", "annotations"]);
 
 /** Sections that read real data so far. The rest say when they arrive rather than show made-up figures. */
-const READY = new Set(["overview", "realtime", "traffic", "behavior", "conversions", "annotations", "audience", "technology", "performance", "errors"]);
-const ARRIVES: Record<string, number> = {
-  reports: 7, dashboards: 7, alerts: 7,
-};
+const READY = new Set(["overview", "realtime", "traffic", "behavior", "conversions", "annotations", "audience", "technology", "performance", "errors", "reports", "dashboards", "alerts"]);
 
 export function SectionView({ slug }: { slug: string }) {
   const { project, projects, projectId, version, invalidate } = useDashboard();
@@ -105,7 +102,7 @@ export function SectionView({ slug }: { slug: string }) {
         </Panel>
       ) : later ? (
         <Panel title={section.label}>
-          <EmptyState icon={section.icon} title={ARRIVES[slug] ? `Arrives in Phase ${ARRIVES[slug]}` : "Arrives in a later phase"}>
+          <EmptyState icon={section.icon} title="Arrives in a later phase">
             This section does not read your data yet.
           </EmptyState>
           {slug === "settings" && project && <InstallSnippet projectId={project.id} />}

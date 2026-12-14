@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Phase 7: Reports, alerts and dashboards
+
+Added
+
+- Saved reports, custom dashboards and alert rules on real data.
+- Alerts checked every minute against the last hour or 24 hours, delivered by webhook or email, with a history of what was sent.
+- Reports sent daily, weekly or monthly.
+- The `paddie-notify` function. Email is handed to Mailco and stays off until Mailco can send.
+
 ### Sign-in with email and password
 
 Changed

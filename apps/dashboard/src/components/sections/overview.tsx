@@ -150,7 +150,7 @@ export function Overview() {
           )}
         </Panel>
         {/* Alerts arrive in Phase 7. */}
-        {!LIVE && <Panel title="Recent alerts" subtitle="Checked against yesterday" actions={<MoreLink to={href("/alerts")} label="Alert rules" />}>
+        <Panel title="Recent alerts" subtitle={LIVE ? "The latest that fired" : "Checked against yesterday"} actions={<MoreLink to={href("/alerts")} label="Alert rules" />}>
           {!alerts ? (
             <Skeleton className="h-24 w-full" />
           ) : alerts.length === 0 ? (
@@ -165,7 +165,7 @@ export function Overview() {
               ))}
             </ul>
           )}
-        </Panel>}
+        </Panel>
       </div>
     </>
   );

@@ -92,7 +92,18 @@ try {
   assert.equal(refused.status, 403, "another origin must be rejected");
   assert.equal((await rows("sessions?select=id")).length, 1);
 
-  console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected.`);
+  // Phase 7, with nothing called by hand: the database's minute check raises the alert, and its
+  // scheduler has the notify function deliver it. Email is not set up here, so the function says so.
+  const inDatabase = (sql) => execFileSync("supabase", ["db", "query", "--local", sql], { stdio: ["ignore", "ignore", "inherit"] });
+  // The database reaches the functions by the gateway's name inside the local network.
+  inDatabase(`insert into paddie_private.settings values ('notify_url', 'http://kong:8000/functions/v1/paddie-notify')
+    on conflict (key) do update set value = excluded.value`);
+  await call("/rest/v1/alerts", { project_id: project.id, metric: "sessions", comparator: "above", threshold: 0, channel: "email", target: "me@example.test" });
+  const outcome = async () => (await rows("notifications?select=error,attempts"))[0];
+  await until(async () => (await outcome())?.error, 5 * 60_000, "alert raised and handled within 5 minutes");
+  assert.equal((await outcome()).error, "Email is not set up yet.");
+
+  console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected, alert raised and handled.`);
 } finally {
   await browser.close();
   server.close();

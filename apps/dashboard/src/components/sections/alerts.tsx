@@ -2,41 +2,35 @@
 
 import { Bell, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { dataSource } from "@/data";
 import type { Alert, MetricId } from "@/data/types";
+import { formatDate } from "@/lib/dates";
+import { LIVE } from "@/lib/supabase/env";
 import { formatValue, METRIC_IDS, METRICS } from "@/lib/format";
 import { useDashboard } from "@/lib/state";
 import { useRecentAlerts } from "@/lib/use-alerts";
 import { newId, useCollection } from "@/lib/use-collection";
-import { isValidOrigin } from "@/lib/validate";
+import { useData } from "@/lib/use-data";
 import { DataTable } from "../data/data-table";
+import { isEmail, isWebhook } from "./schedule";
 import { Button } from "../ui/button";
 import { Field, Input, Select, Switch } from "../ui/field";
 import { Icon } from "../ui/icon";
 import { Badge, EmptyState, Panel } from "../ui/panel";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function isWebhook(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && isValidOrigin(url.origin);
-  } catch {
-    return false;
-  }
-}
-
 export function Alerts() {
-  const { projectId, currency, projects } = useDashboard();
+  const { projectId, currency, projects, timezone, version } = useDashboard();
+  const deliveries = useData(LIVE && projectId ? `deliveries|${projectId}` : null, () => dataSource.deliveries(projectId), version);
   const alerts = useCollection("alerts");
   const triggered = useRecentAlerts();
-  const [draft, setDraft] = useState({ metric: "sessions" as MetricId, comparator: "below" as Alert["comparator"], threshold: "", channel: "email" as Alert["channel"], target: "" });
+  const [draft, setDraft] = useState({ metric: "sessions" as MetricId, comparator: "below" as Alert["comparator"], threshold: "", period: "day" as NonNullable<Alert["period"]>, channel: "email" as Alert["channel"], target: "" });
   const [error, setError] = useState<{ threshold?: string; target?: string }>({});
   const percent = METRICS[draft.metric].kind === "percent";
   const shown = (a: Alert) => formatValue(a.threshold, METRICS[a.metric].kind, currency);
 
   return (
     <>
-      <Panel title="Triggered yesterday">
+      <Panel title={LIVE ? "Recently triggered" : "Triggered yesterday"}>
         {triggered?.length ? (
           <ul className="divide-y divide-border">
             {triggered.map((a) => (
@@ -50,7 +44,7 @@ export function Alerts() {
           <p className="text-sm text-text-3">{projectId === "all" ? "Choose a project to check its rules." : "No rule was triggered."}</p>
         )}
       </Panel>
-      <Panel title="Alert rules" subtitle="Rules are checked against each full day. Email and webhook delivery arrive with the backend.">
+      <Panel title="Alert rules" subtitle={LIVE ? "Checked every minute. An alert fires when its condition starts to hold, at most once per window." : "The demo checks rules against each full day and sends nothing."}>
         <DataTable
           label="Alert rules"
           searchable={false}
@@ -62,7 +56,7 @@ export function Alerts() {
             </EmptyState>
           }
           columns={[
-            { header: "Condition", value: (r) => `${METRICS[r.metric].label} ${r.comparator} ${shown(r)}` },
+            { header: "Condition", value: (r) => `${METRICS[r.metric].label} ${r.comparator} ${shown(r)}, over ${r.period === "hour" ? "an hour" : "24 hours"}` },
             ...(projectId === "all" ? [{ header: "Project", value: (r: Alert) => projects?.find((p) => p.id === r.projectId)?.name ?? r.projectId }] : []),
             { header: "Delivery", value: (r) => r.channel, cell: (r) => <Badge>{r.channel}</Badge> },
             { header: "Target", value: (r) => r.target },
@@ -81,20 +75,42 @@ export function Alerts() {
           ]}
         />
       </Panel>
+      {LIVE && (
+        <Panel title="Deliveries" subtitle="Alerts and scheduled reports that were due">
+          <DataTable
+            label="Deliveries"
+            searchable={false}
+            pageSize={8}
+            rows={deliveries}
+            rowKey={(d) => d.id}
+            empty={
+              <EmptyState icon={Bell} title="Nothing sent yet">
+                What is sent, and anything that could not be, shows here.
+              </EmptyState>
+            }
+            columns={[
+              { header: "Due", value: (d) => d.at, cell: (d) => formatDate(d.at, timezone) },
+              { header: "What", value: (d) => (d.kind === "report" ? `Report: ${d.payload.report}` : `Alert: ${METRICS[d.payload.metric!].label}`) },
+              { header: "Delivery", value: (d) => d.channel, cell: (d) => <Badge>{d.channel}</Badge> },
+              { header: "Status", value: (d) => (d.sent ? "Sent" : (d.error ?? "Waiting")) },
+            ]}
+          />
+        </Panel>
+      )}
       {projectId !== "all" && (
         <Panel title="New alert">
           <form
             noValidate
-            className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(5,1fr)_auto]"
+            className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(6,1fr)_auto]"
             onSubmit={(e) => {
               e.preventDefault();
               const next: typeof error = {};
               const threshold = Number(draft.threshold);
               if (draft.threshold === "" || !Number.isFinite(threshold) || threshold < 0) next.threshold = "Enter a number of 0 or more.";
-              if (draft.channel === "email" ? !EMAIL.test(draft.target) : !isWebhook(draft.target)) next.target = draft.channel === "email" ? "Enter an email address." : "Enter an https URL.";
+              if (draft.channel === "email" ? !isEmail(draft.target) : !isWebhook(draft.target)) next.target = draft.channel === "email" ? "Enter an email address." : "Enter an https URL.";
               setError(next);
               if (Object.keys(next).length) return;
-              void alerts.save({ id: newId(), projectId, metric: draft.metric, comparator: draft.comparator, threshold: percent ? threshold / 100 : threshold, channel: draft.channel, target: draft.target, enabled: true });
+              void alerts.save({ id: newId(), projectId, metric: draft.metric, comparator: draft.comparator, threshold: percent ? threshold / 100 : threshold, period: draft.period, channel: draft.channel, target: draft.target, enabled: true });
               setDraft({ ...draft, threshold: "", target: "" });
             }}
           >
@@ -117,6 +133,14 @@ export function Alerts() {
             </Field>
             <Field label={percent ? "Threshold (%)" : "Threshold"} error={error.threshold}>
               {(p) => <Input {...p} type="number" min={0} value={draft.threshold} onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />}
+            </Field>
+            <Field label="Over the last">
+              {(p) => (
+                <Select {...p} value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value as "hour" | "day" })}>
+                  <option value="day">24 hours</option>
+                  <option value="hour">Hour</option>
+                </Select>
+              )}
             </Field>
             <Field label="Deliver by">
               {(p) => (

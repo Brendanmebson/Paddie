@@ -6,7 +6,7 @@
 
 Self-hosted analytics for every website and app you own. The full specification is in [PADDIE.md](PADDIE.md) and the design decisions are in [DESIGN.md](DESIGN.md).
 
-The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions, Audience, Technology, Performance, Errors and Annotations from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
+The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions, Audience, Technology, Performance, Errors, Reports, Dashboards, Alerts and Annotations from that data. Settings and Admin arrive later. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
 
 ## Run it
 
@@ -46,6 +46,24 @@ Sign-in is by email and password. **Create an account** on the sign-in screen op
 An account that already exists in the Supabase project signs in with its password. One without a password (made for the earlier email link) can be given one with `pnpm user:password`. On a shared project the account, and its password, are the same for every app on it.
 
 A new account sees only the projects it owns or belongs to, and can create projects only if listed in `paddie.creators`.
+
+## Alerts and scheduled reports
+
+Once a minute the database checks alerts against the last hour or 24 hours, and builds any report that is due: daily for the day before, on Mondays for the week before, on the 1st for the month before, at the chosen hour in the project's time zone. What is due is delivered by the `paddie-notify` function:
+
+```bash
+supabase functions deploy paddie-notify --no-verify-jwt --use-api --project-ref <ref>
+```
+
+`pnpm db:apply` tells the database where that function is. **Webhooks** receive a JSON POST with the figures and a readable `text` line, and must be public `https` addresses.
+
+**Email** goes through Mailco, which needs a domain verified in Resend and these settings on its side: `RESEND_API_KEY`, `SYSTEM_SEND_FROM` and `SYSTEM_SEND_SECRET`. Then point PADDIE at it:
+
+```bash
+supabase secrets set PADDIE_MAIL_URL=https://<mailco>/api/system/send PADDIE_MAIL_SECRET=<the same secret> --project-ref <ref>
+```
+
+Until then, anything due by email is recorded under Alerts > Deliveries as not set up.
 
 ## Collecting data
 

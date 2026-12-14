@@ -80,17 +80,33 @@ export type Alert = {
   metric: MetricId;
   comparator: "above" | "below";
   threshold: number;
-  channel: "email" | "webhook";
+  channel: Channels;
   target: string;
   enabled: boolean;
+  /** The window the figure is measured over, up to now. A day when not set. */
+  period?: "hour" | "day";
 };
+export type Channels = "email" | "webhook";
+export type Schedule = { every: "day" | "week" | "month"; hour: number; channel: Channels; target: string };
 export type ReportConfig = {
   dimension: DimensionId;
   metrics: MetricId[];
   chart: "bar" | "line" | "table";
   filters: Filters;
 };
-export type SavedReport = { id: string; projectId: string; name: string; createdAt: number; config: ReportConfig };
+export type SavedReport = { id: string; projectId: string; name: string; createdAt: number; config: ReportConfig; schedule?: Schedule };
+/** One alert or report that was due, and how its delivery went. */
+export type Delivery = {
+  id: string;
+  projectId: string;
+  kind: "alert" | "report";
+  channel: Channels;
+  at: number;
+  sent: boolean;
+  /** Why the last attempt failed. */
+  error: string | null;
+  payload: { metric?: MetricId; comparator?: "above" | "below"; threshold?: number; value?: number; period?: "hour" | "day"; report?: string };
+};
 export type WidgetKind = "metric" | "trend" | "pages" | "sources" | "goals";
 export type Widget = { id: string; kind: WidgetKind; metric: MetricId; width: 1 | 2 };
 export type Dashboard = { id: string; projectId: string; name: string; isDefault: boolean; layout: Widget[] };

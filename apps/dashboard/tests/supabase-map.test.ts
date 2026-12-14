@@ -99,8 +99,8 @@ describe("goal figures", () => {
 
 it("stores saved items under project_id, and reads them back", () => {
   const goal = { id: "g", projectId: "p", name: "Thanks", kind: "url" as const, match: "/thanks", value: 0 };
-  expect(toRow(goal)).toEqual({ id: "g", project_id: "p", name: "Thanks", kind: "url", match: "/thanks", value: 0 });
-  expect(fromRow("goals", { ...toRow(goal), value: null } as never)).toEqual(goal);
+  expect(toRow("goals", goal)).toEqual({ id: "g", project_id: "p", name: "Thanks", kind: "url", match: "/thanks", value: 0 });
+  expect(fromRow("goals", { ...toRow("goals", goal), value: null })).toEqual(goal);
 });
 
 it("adds up forms of the same name, busiest first", () => {
@@ -151,4 +151,19 @@ describe("performance figures", () => {
     expect(toErrorGroups([{ ...group, stack: null }])).toEqual([{ ...group, id: "boom|/app.js:3" }]);
     expect(toErrorGroups([{ ...group, stack: "at x" }])[0]?.stack).toBe("at x");
   });
+});
+
+it("keeps a report's schedule, and a dashboard's default flag, through a row and back", () => {
+  const report = {
+    id: "r", projectId: "p", name: "Weekly", createdAt: Date.parse("2026-03-09T08:00:00Z"),
+    config: { dimension: "country" as const, metrics: ["sessions" as const], chart: "table" as const, filters: {} },
+    schedule: { every: "week" as const, hour: 8, channel: "email" as const, target: "me@example.com" },
+  };
+  expect(fromRow("reports", toRow("reports", report))).toEqual(report);
+  const plain = { ...report, schedule: undefined };
+  expect(toRow("reports", plain)).toMatchObject({ send_every: null, channel: null, target: null });
+  expect(fromRow("reports", toRow("reports", plain))).toEqual(plain);
+
+  const dashboard = { id: "d", projectId: "p", name: "Weekly", isDefault: true, layout: [] };
+  expect(fromRow("dashboards", toRow("dashboards", dashboard))).toEqual(dashboard);
 });
