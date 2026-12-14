@@ -41,12 +41,11 @@ Figures come from hourly and daily rollups (`supabase/migrations`), which are br
 
 ## Signing in
 
-Sign-in is by email link. The dashboard never creates accounts, so the account must already exist in Supabase Auth (Authentication > Users > Add user).
+Sign-in is by email and password. **Create an account** on the sign-in screen opens the dashboard at once: no verification email is sent, so nothing proves that an address belongs to the person using it. The account is created on the server, which needs `SUPABASE_SECRET_KEY`, and no Supabase Auth setting has to change.
 
-1. Under Authentication > URL Configuration, add `http://localhost:3000/auth/callback` (and your hosted address) to the redirect URLs. Add to the list; on a shared project, leave the Site URL alone.
-2. Open the dashboard, enter your email, and open the link in the same browser.
+An account that already exists in the Supabase project signs in with its password. One without a password (made for the earlier email link) can be given one with `pnpm user:password`. On a shared project the account, and its password, are the same for every app on it.
 
-Supabase's built-in email service only sends a few messages an hour. Any account in the Supabase project can sign in, but sees only the projects it owns or belongs to, and can create projects only if listed in `paddie.creators`.
+A new account sees only the projects it owns or belongs to, and can create projects only if listed in `paddie.creators`.
 
 ## Collecting data
 

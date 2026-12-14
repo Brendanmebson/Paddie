@@ -5,7 +5,7 @@ import { LoginForm } from "./form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default function LoginPage() {
   if (!LIVE) redirect("/overview");
-  return <LoginForm linkFailed={(await searchParams).error === "link"} />;
+  return <LoginForm />;
 }

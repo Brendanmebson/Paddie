@@ -32,7 +32,7 @@ This file is the full specification for PADDIE, a personal analytics platform th
 | Dashboard | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui | Fast, professional components |
 | Charts | Apache ECharts (or Recharts for simple charts) | Strong for dense analytics charts |
 | Database | Supabase (Postgres), Row Level Security | SQL power, auth, and the existing account |
-| Auth (dashboard) | Supabase Auth, email magic link | Simple, single owner plus invited members later |
+| Auth (dashboard) | Supabase Auth, email and password, open sign-up. Email verification to be added later | Simple, single owner plus invited members later |
 | Ingest | Supabase Edge Function (Deno) `ingest` | Validates and writes events without exposing keys |
 | Tracker | Plain TypeScript compiled to one JS file, no dependencies | Tiny, fast, works on any site |
 | Scheduling | Supabase `pg_cron`, with `pg_net` to call functions | Rollups, cleanup, uptime checks and service polling |

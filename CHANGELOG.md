@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Sign-in with email and password
+
+Changed
+
+- Sign-in uses email and password in place of the emailed link. Anyone can create an account and is in the dashboard at once, with no verification email yet.
+- `pnpm user:password` gives an account made before this a password.
+
 ### Phase 6: Performance and errors
 
 Added

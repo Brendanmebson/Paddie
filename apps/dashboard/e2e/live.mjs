@@ -32,13 +32,14 @@ async function call(path, body) {
 const port = 3200;
 const base = `http://localhost:${port}`;
 const cwd = fileURLToPath(new URL("..", import.meta.url));
-const settings = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.ANON_KEY, NEXT_PUBLIC_PADDIE_DEMO: "0" };
+const settings = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.ANON_KEY, SUPABASE_SECRET_KEY: secret, NEXT_PUBLIC_PADDIE_DEMO: "0" };
 execFileSync("pnpm", ["build"], { cwd, env: settings, stdio: "inherit" });
 
 // The known dataset: three visitors, five page views. One of the three left after a single short page.
 const run = Date.now();
 const email = `dashboard-${run}@example.test`;
-const user = await call("/auth/v1/admin/users", { email, email_confirm: true });
+const password = `pw-${run}-${Math.random().toString(36).slice(2)}`;
+const user = await call("/auth/v1/admin/users", { email, password, email_confirm: true });
 const origin = "https://known.test";
 const [project] = await call("/rest/v1/projects", { owner_id: user.id, name: "Known site", slug: `known-${run}`, primary_domain: "known.test", allowed_origins: [origin] });
 const [key] = await call("/rest/v1/project_keys", { project_id: project.id });
@@ -76,8 +77,6 @@ try {
   const signedOut = await fetch(`${base}/overview`, { redirect: "manual" });
   assert.match(signedOut.headers.get("location") ?? "", /\/login$/, "the dashboard must require signing in");
 
-  // The link a sign-in email would carry.
-  const link = await call("/auth/v1/admin/generate_link", { type: "magiclink", email });
   browser = await chromium.launch({ channel: process.env.CI ? undefined : "chrome" });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   // A cold server on a busy machine can take a while to draw a page.
@@ -86,7 +85,40 @@ try {
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
 
-  await page.goto(`${base}/auth/callback?token_hash=${link.hashed_token}`);
+  const signIn = async (address, secretWord) => {
+    await page.getByLabel("Email").fill(address);
+    await page.getByLabel("Password").fill(secretWord);
+  };
+
+  // Someone new creates an account and is in the dashboard at once, seeing nobody else's projects.
+  const newcomer = `newcomer-${run}@example.test`;
+  await page.goto(`${base}/login`);
+  await page.getByRole("button", { name: "New here? Create an account" }).click();
+  await signIn(newcomer, password);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.waitForURL(/\/overview/);
+  await page.getByRole("button", { name: "Add project" }).first().waitFor();
+  assert.equal(await page.getByText("Known site").count(), 0, "a new account must not see other projects");
+
+  // Signing up with an address that is taken says so.
+  await page.context().clearCookies();
+  await page.goto(`${base}/login`);
+  await page.getByRole("button", { name: "New here? Create an account" }).click();
+  await signIn(email, password);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByText("That email already has an account").waitFor();
+  problems.length = 0;
+
+  // The owner of the known site signs in, after getting the password wrong once.
+  await page.context().clearCookies();
+  await page.goto(`${base}/login`);
+  await signIn(email, "not-the-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByText("Wrong email or password.").waitFor();
+  // The wrong password is answered with a 400, which the browser logs.
+  problems.length = 0;
+  await signIn(email, password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL(/\/overview/);
 
   const figure = async (label, expected) => {
