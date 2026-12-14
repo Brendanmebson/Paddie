@@ -6,7 +6,7 @@
 
 Self-hosted analytics for every website and app you own. The full specification is in [PADDIE.md](PADDIE.md) and the design decisions are in [DESIGN.md](DESIGN.md).
 
-The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions and Annotations from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
+The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions, Audience, Technology and Annotations from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
 
 ## Run it
 
@@ -35,7 +35,8 @@ All data access goes through the `DataSource` type in `apps/dashboard/src/data/s
 
 Figures come from hourly and daily rollups (`supabase/migrations`), which are brought up to date when a report is read and every five minutes if `pg_cron` is installed. Filtered views are computed from raw data.
 
-- **Visitors** are counted per browser tab session unless the site sets `data-returning-users="true"`.
+- **Visitors** are counted per browser tab session unless the site sets `data-returning-users="true"`, or calls `paddie.identify(id)` with an id of its own that names nobody.
+- **New** visitors are those seen for the first time in the project. Retention counts only recognised visitors: a cohort is the week a visitor was first seen, and day 1, 7 and 30 are 24 hour periods counted from that first visit.
 - **Bounce** is a session with one page view that lasted under 10 seconds.
 
 ## Signing in

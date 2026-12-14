@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Phase 5: Audience and technology
+
+Added
+
+- The Audience section on real data: new and returning visitors, session length, sessions per visitor, weekly retention cohorts, day 1, 7 and 30 retention, and visitor timelines.
+- The Technology section: devices, browsers, operating systems, screen sizes and languages.
+- New visitors on Overview.
+- `paddie.identify(id)` now recognises a visitor across sessions. Before, it was recorded and unused.
+- 12 pgTAP tests, including a retention grid worked out by hand.
+
+Note
+
+- Returning visitors and retention need `data-returning-users="true"` or `paddie.identify`. Without either, the Audience screen says so.
+
 ### Phase 4: Conversions
 
 Added

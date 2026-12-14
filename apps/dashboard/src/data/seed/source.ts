@@ -16,16 +16,7 @@ import {
   totals,
   vitalValues,
 } from "@/lib/aggregate";
-import {
-  bucketStarts,
-  comparisonRange,
-  DAY,
-  granularityFor,
-  HOUR,
-  startOfDay,
-  type CompareMode,
-  type Range,
-} from "@/lib/dates";
+import { bucketStarts, comparisonRange, DAY, granularityFor, HOUR, startOfDay, type CompareMode, type Range, cohortWeeks } from "@/lib/dates";
 import type { BreakdownRow, CountRow, DataSource, ErrorGroup, FeedItem } from "../source";
 import type { CollectionName, Collections, Goal, Project, Query, Session, SessionEvent } from "../types";
 import { PROFILES, type Profile } from "./catalog";
@@ -383,7 +374,7 @@ export const seedSource: DataSource = {
     respond(() => {
       const now = Date.now();
       const tz = zone(q.projectId);
-      const weeks = Array.from({ length: 8 }, (_, i) => startOfDay(now, tz, -7 * (8 - i) + 1));
+      const weeks = cohortWeeks(now, tz);
       const sessions = select(q, { from: weeks[0] as number, to: now });
       return {
         cohorts: cohorts(sessions, weeks, now),

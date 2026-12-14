@@ -25,13 +25,13 @@ import { BreakdownTable, useQueryData } from "./shared";
 
 const HEADLINE: MetricId[] = ["users", "sessions", "pageviews", "bounceRate", "avgDuration", "conversionRate"];
 const CHARTED: MetricId[] = ["sessions", "users", "pageviews", "conversions"];
-// Where each headline figure is explained. The Audience report does not read real data yet.
+// Where each headline figure is explained.
 const DETAIL: Partial<Record<MetricId, string>> = {
-  users: LIVE ? "/traffic" : "/audience",
+  users: "/audience",
   sessions: "/traffic",
   pageviews: "/behavior",
   bounceRate: "/traffic",
-  avgDuration: LIVE ? undefined : "/audience",
+  avgDuration: "/audience",
   conversionRate: "/conversions",
 };
 

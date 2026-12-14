@@ -74,6 +74,12 @@ export function Audience() {
   return (
     <>
       <section id="visitors" aria-label="Visitors" className="flex flex-col gap-4">
+        {audience?.identified === false && (
+          <p role="note" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-2">
+            Returning visitors are not recognised yet, so every session counts as a new visitor and retention cannot be measured. To turn it on, add{" "}
+            <code className="font-mono text-xs">data-returning-users=&quot;true&quot;</code> to the tracker script. It stores a random id in the visitor&apos;s browser, so mention it in your privacy notice.
+          </p>
+        )}
         <MetricStrip metrics={summary && (["users", "newUsers", "sessions", "avgDuration"] as const).map((id) => metricFrom(id, summary))} />
         <ChartPanel title="First-time and returning visitors" data={mix} height={120} />
       </section>

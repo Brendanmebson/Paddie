@@ -9,9 +9,11 @@ import type {
   Funnel,
   Goal,
   NewProject,
+  Pageview,
   Project,
   Query,
   Session,
+  SessionEvent,
 } from "./types";
 
 export type Summary = {
@@ -56,8 +58,15 @@ export type Audience = {
   frequency: { label: string; visitors: number }[];
   returningVisitors: number;
   firstTimeOnly: number;
+  /** False when the site does not recognise returning visitors, so every session counts as new. */
+  identified?: boolean;
 };
-export type Retention = { cohorts: CohortRow[]; day1: number | null; day7: number | null; day30: number | null };
+export type Retention = { cohorts: CohortRow[]; day1: number | null; day7: number | null; day30: number | null; identified?: boolean };
+/** One session, page by page. */
+export type Journey = Pick<Session, "id" | "visitorId" | "isNew" | "start" | "duration" | "country" | "device" | "channel"> & {
+  pages: Pick<Pageview, "path" | "at" | "seconds">[];
+  events: Pick<SessionEvent, "kind" | "name" | "at">[];
+};
 export type FeedItem = { id: string; at: number; type: string; name: string; path: string; country: string; device: string };
 export type Realtime = {
   activeNow: number;
@@ -106,7 +115,7 @@ export type DataSource = {
   forms(query: Query): Promise<FormRow[]>;
   audience(query: Query): Promise<Audience>;
   retention(query: Query): Promise<Retention>;
-  journeys(query: Query): Promise<Session[]>;
+  journeys(query: Query): Promise<Journey[]>;
   realtime(projectId: string): Promise<Realtime>;
   vitals(query: Query, compare: CompareMode): Promise<{ starts: number[]; granularity: Granularity; vitals: VitalResult[] }>;
   slowPages(query: Query, vital: VitalName): Promise<SlowPage[]>;

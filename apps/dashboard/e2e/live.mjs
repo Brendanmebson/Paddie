@@ -75,6 +75,8 @@ try {
   const link = await call("/auth/v1/admin/generate_link", { type: "magiclink", email });
   browser = await chromium.launch({ channel: process.env.CI ? undefined : "chrome" });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // A cold server on a busy machine can take a while to draw a page.
+  page.setDefaultTimeout(60_000);
   const problems = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
@@ -104,8 +106,20 @@ try {
   await page.getByTestId("active-now").getByText("3", { exact: true }).waitFor();
 
   // Sections from later phases must not show the demo's figures.
-  await page.goto(`${base}/audience?project=${project.id}`);
-  await page.getByText("Arrives in Phase 5").waitFor();
+  await page.goto(`${base}/performance?project=${project.id}`);
+  await page.getByText("Arrives in Phase 6").waitFor();
+
+  // None of the three visitors can be recognised again, and the screen says so.
+  await page.goto(`${base}/audience?project=${project.id}&range=today`);
+  await figure("New visitors", "3");
+  await page.getByText("Returning visitors are not recognised yet").waitFor();
+  // The two visitors who saw a second page each have a timeline.
+  await page.getByRole("button", { name: /2 pages/ }).nth(1).click();
+  await page.getByRole("listitem").filter({ hasText: "/pricing" }).first().waitFor();
+
+  await page.goto(`${base}/technology?project=${project.id}&range=today`);
+  await page.getByRole("cell", { name: "Chrome" }).first().waitFor();
+  await page.getByRole("cell", { name: "macOS" }).first().waitFor();
 
   /** The first cells of each row of a table, once `rows` of them are there. */
   const table = async (label, rows, cells) => {
@@ -183,7 +197,7 @@ try {
   assert.deepEqual(await heatmap.locator("tbody tr").first().locator("th, td").allInnerTexts(), ["signup-button", "156", "120"]);
 
   assert.deepEqual(problems, []);
-  console.log("Live dashboard test passed: sign in, known figures, traffic, realtime, goals, funnel, forms, annotations, segments, behavior.");
+  console.log("Live dashboard test passed: sign in, known figures, traffic, realtime, audience, technology, goals, funnel, forms, annotations, segments, behavior.");
 } finally {
   await browser?.close();
   server.kill();

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   fromRow,
+  toAudience,
+  toRetention,
+  type RetentionRow,
   mergeCounts,
   mergeEvents,
   mergeForms,
@@ -101,4 +104,27 @@ it("stores saved items under project_id, and reads them back", () => {
 it("adds up forms of the same name, busiest first", () => {
   const rows = [{ form: "news", success: 1, failure: 0 }, { form: "contact", success: 1, failure: 1 }, { form: "contact", success: 2, failure: 0 }];
   expect(mergeForms(rows)).toEqual([{ form: "contact", success: 3, failure: 1 }, { form: "news", success: 1, failure: 0 }]);
+});
+
+describe("audience figures", () => {
+  const audience = { identified: false, durations: [1, 2, 0, 0, 0, 0], frequency: [3, 0, 0, 0, 0], firstTime: 3, returning: 0 };
+
+  it("adds up projects, and is identified if any of them is", () => {
+    const sum = toAudience([audience, { ...audience, identified: true, returning: 2 }]);
+    expect(sum).toMatchObject({ identified: true, firstTimeOnly: 6, returningVisitors: 2 });
+    expect(sum.durationBuckets.slice(0, 2)).toEqual([{ label: "Under 10s", sessions: 2 }, { label: "10 to 30s", sessions: 4 }]);
+    expect(sum.frequency[0]).toEqual({ label: "1 session", visitors: 6 });
+  });
+
+  it("turns cohort counts into shares, leaving future weeks and empty cohorts blank", () => {
+    const row: RetentionRow = { identified: true, sizes: [4, 0, 1], returned: [[4, 2, 1], [0, 0], [1]], days: [[1, 4], [0, 0], [0, 0]] };
+    const other: RetentionRow = { identified: true, sizes: [4, 0, 0], returned: [[4, 0, 1], [0, 0], [0]], days: [[2, 4], [0, 0], [0, 0]] };
+    const result = toRetention([row, other], [10, 20, 30]);
+    expect(result.cohorts).toEqual([
+      { start: 10, size: 8, weeks: [1, 0.25, 0.25] },
+      { start: 20, size: 0, weeks: [null, null, null] },
+      { start: 30, size: 1, weeks: [1, null, null] },
+    ]);
+    expect(result).toMatchObject({ day1: 3 / 8, day7: null, day30: null });
+  });
 });

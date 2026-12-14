@@ -1,6 +1,6 @@
 // Turns database rows into the shapes the interface uses. No network here, so it can be unit tested.
 import type { PageStats, Totals } from "@/lib/aggregate";
-import type { CountRow, EventRow, FormRow, GoalResult, PathGraph, Realtime } from "../source";
+import type { Audience, CountRow, EventRow, FormRow, GoalResult, PathGraph, Realtime, Retention } from "../source";
 import type { Annotation, Funnel, Goal, Project, Segment } from "../types";
 
 export type ReportRow = {
@@ -68,6 +68,46 @@ export function toTotals(row: ReportRow | undefined): Totals {
     conversions: 0,
     conversionRate: 0,
     revenue: 0,
+  };
+}
+
+/** The duration and frequency buckets, in the order the database counts them. */
+const DURATIONS = ["Under 10s", "10 to 30s", "30s to 1m", "1 to 3m", "3 to 10m", "10m or more"];
+const FREQUENCY = ["1 session", "2 sessions", "3 sessions", "4 to 5", "6 or more"];
+
+export type AudienceRow = { identified: boolean; durations: number[]; frequency: number[]; firstTime: number; returning: number };
+
+/** Adds up several projects. A visitor on one site is a different visitor on another. */
+export function toAudience(rows: readonly AudienceRow[]): Audience {
+  const sum = (pick: (row: AudienceRow) => number | undefined) => rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
+  return {
+    identified: rows.some((r) => r.identified),
+    durationBuckets: DURATIONS.map((label, i) => ({ label, sessions: sum((r) => r.durations[i]) })),
+    frequency: FREQUENCY.map((label, i) => ({ label, visitors: sum((r) => r.frequency[i]) })),
+    firstTimeOnly: sum((r) => r.firstTime),
+    returningVisitors: sum((r) => r.returning),
+  };
+}
+
+/** Counts, not shares, so that projects can be added up. `days` holds [came back, could have] for day 1, 7 and 30. */
+export type RetentionRow = { identified: boolean; sizes: number[]; returned: number[][]; days: [number, number][] };
+
+export function toRetention(rows: readonly RetentionRow[], weeks: readonly number[]): Retention {
+  const sum = (pick: (row: RetentionRow) => number | undefined) => rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
+  const day = (i: number) => {
+    const eligible = sum((r) => r.days[i]?.[1]);
+    return eligible ? sum((r) => r.days[i]?.[0]) / eligible : null;
+  };
+  return {
+    identified: rows.some((r) => r.identified),
+    cohorts: weeks.map((start, cohort) => {
+      const size = sum((r) => r.sizes[cohort]);
+      // Weeks that have not started yet, and cohorts nobody is in, have no share.
+      return { start, size, weeks: weeks.map((_, after) => (size && cohort + after < weeks.length ? sum((r) => r.returned[cohort]?.[after]) / size : null)) };
+    }),
+    day1: day(0),
+    day7: day(1),
+    day30: day(2),
   };
 }
 

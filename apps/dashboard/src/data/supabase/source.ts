@@ -1,9 +1,13 @@
-import { bucketStarts, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
+import { bucketStarts, cohortWeeks, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/browser";
-import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Realtime } from "../source";
+import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Journey, Realtime } from "../source";
 import type { Collections, DimensionId, Filters, Project, Query, WriteKey } from "../types";
 import {
   fromRow,
+  toAudience,
+  toRetention,
+  type AudienceRow,
+  type RetentionRow,
   isSaved,
   mergeCounts,
   mergeEvents,
@@ -138,14 +142,35 @@ async function goalRows(projects: Project[], range: Range, starts: number[], fil
   );
 }
 
+/** New visitors for the whole range and then each bucket, added up over the projects. */
+async function newVisitors(projects: Project[], range: Range, starts: number[], filters: Filters) {
+  if (!starts.length) return [];
+  const lists = await Promise.all(
+    projects.map(async (p) =>
+      unwrap<number[]>(
+        await supabase().rpc("new_visitors", {
+          p_project: p.id,
+          p_starts: starts.map((s) => new Date(s).toISOString()),
+          p_to: new Date(range.to).toISOString(),
+          p_filters: applied(filters),
+        }),
+      ),
+    ),
+  );
+  return Array.from({ length: starts.length + 1 }, (_, i) => lists.reduce((sum, list) => sum + (list[i] ?? 0), 0));
+}
+
 async function seriesOf(projects: Project[], q: Query, range: Range, starts: number[]) {
-  const [rows, goals] = await Promise.all([
+  const [rows, goals, fresh] = await Promise.all([
     report(projects, range, starts, "total", true, q.filters),
     goalRows(projects, range, starts, q.filters),
+    newVisitors(projects, range, starts, q.filters),
   ]);
   const completed = [...goals.values()].flat();
-  const at = (bucket: number) =>
-    withGoals(toTotals(rows.find((r) => r.bucket === bucket)), completed, bucket, q.projectId === "all");
+  const at = (bucket: number) => ({
+    ...withGoals(toTotals(rows.find((r) => r.bucket === bucket)), completed, bucket, q.projectId === "all"),
+    newUsers: fresh[bucket] ?? 0,
+  });
   return { totals: at(0), series: (count: number) => Array.from({ length: count }, (_, i) => at(i + 1)) };
 }
 
@@ -363,9 +388,19 @@ export const supabaseSource: DataSource = {
 
   pathGraph: async (q, path) => toPathGraph(await perProject<PathRow>(q.projectId, q, q.filters, "path_graph", { p_path: path }), path),
 
-  audience: notYet,
-  retention: notYet,
-  journeys: notYet,
+  audience: async (q) => toAudience(await perProject<AudienceRow>(q.projectId, q, q.filters, "audience")),
+
+  // Cohorts always look at the last eight weeks, whatever range is selected.
+  retention: async (q) => {
+    const now = Date.now();
+    const weeks = cohortWeeks(now, zoneOf(await covered(q.projectId), q.projectId));
+    const p_weeks = weeks.map((w) => new Date(w).toISOString());
+    const rows = await perProject<RetentionRow>(q.projectId, { from: weeks[0]!, to: now }, q.filters, "retention", { p_weeks });
+    return toRetention(rows, weeks);
+  },
+
+  journeys: async (q) =>
+    (await perProject<Journey>(q.projectId, q, q.filters, "journeys")).sort((a, b) => b.start - a.start).slice(0, 60),
   vitals: notYet,
   slowPages: notYet,
   errors: notYet,

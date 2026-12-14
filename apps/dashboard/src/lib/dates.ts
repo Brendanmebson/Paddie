@@ -62,6 +62,9 @@ export function startOfDay(ms: number, timeZone: string, addDays = 0): number {
   return zonedTime(timeZone, p.year, p.month, p.day + addDays);
 }
 
+/** The starts of the last eight weeks, the newest ending today. Retention cohorts are these. */
+export const cohortWeeks = (now: number, timeZone: string) => Array.from({ length: 8 }, (_, i) => startOfDay(now, timeZone, -7 * (8 - i) + 1));
+
 export function dayKey(ms: number, timeZone: string): string {
   const p = zonedParts(ms, timeZone);
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
