@@ -211,8 +211,11 @@ test("reports how far down each page was seen", async ({ page }) => {
   const sent = await open(page, undefined, "/", KNOWN);
   const depths = () => all(sent).filter((e) => e.type === "scroll").map((e) => e.props?.depth);
   const scrollTo = async (y: number) => {
-    await page.evaluate((top) => window.scrollTo(0, top), y);
-    await page.evaluate(() => new Promise(requestAnimationFrame));
+    // Waits for the scroll event itself. The test clock's animation frames are not tied to the browser's.
+    await page.evaluate((top) => new Promise((resolve) => {
+      addEventListener("scroll", resolve, { once: true });
+      window.scrollTo(0, top);
+    }), y);
     await wait(page, 1500);
   };
   await page.setViewportSize({ width: 1000, height: 1000 });
