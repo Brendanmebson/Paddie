@@ -429,3 +429,7 @@ verify_jwt = false
 [functions.paddie-monitor]
 # Called by the database's scheduler with its own secret instead of a JWT.
 verify_jwt = false
+
+[functions.paddie-replay]
+# Public: the recorder's write key and origin are checked in the database.
+verify_jwt = false

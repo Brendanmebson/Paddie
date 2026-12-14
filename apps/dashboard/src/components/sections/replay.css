@@ -1,0 +1,29 @@
+/* What the replay library needs to draw a recording. Its own stylesheet is not exported by the package. */
+.replay-stage {
+  position: relative;
+  overflow: hidden;
+  min-height: 12rem;
+  /* The recorded page brings its own colours, and is drawn on white like a browser. */
+  background: #fff;
+}
+.replay-stage .replayer-wrapper {
+  position: relative;
+  transform-origin: top left;
+}
+.replay-stage iframe {
+  border: 0;
+  /* Looking only: nothing in the recorded page can be followed or submitted. */
+  pointer-events: none;
+}
+.replay-stage .replayer-mouse {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 100%;
+  background: rgb(73 80 246 / 0.55);
+  transition: left 0.05s linear, top 0.05s linear;
+}
+.replay-stage .replayer-mouse-tail {
+  display: none;
+}

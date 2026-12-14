@@ -23,8 +23,10 @@ import { Monitoring } from "./monitoring";
 import { LiveVisitors, Overview } from "./overview";
 import { Performance } from "./performance";
 import { Realtime } from "./realtime";
+import { Replays } from "./replays";
 import { Reports } from "./reports";
 import { Settings } from "./settings";
+import { Team } from "./team";
 import { Technology } from "./technology";
 import { Traffic } from "./traffic";
 
@@ -43,15 +45,17 @@ const VIEWS: Record<string, ComponentType> = {
   dashboards: Dashboards,
   alerts: Alerts,
   annotations: Annotations,
+  replays: Replays,
+  team: Team,
   settings: Settings,
   admin: Admin,
 };
 
 /** Sections that have something to show before the first event arrives. */
-const WORKS_WITHOUT_EVENTS = new Set(["settings", "admin", "alerts", "annotations", "monitoring"]);
+const WORKS_WITHOUT_EVENTS = new Set(["settings", "admin", "alerts", "annotations", "monitoring", "replays", "team"]);
 
 /** Sections that read real data so far. The rest say when they arrive rather than show made-up figures. */
-const READY = new Set(["overview", "realtime", "traffic", "behavior", "conversions", "annotations", "audience", "technology", "performance", "errors", "reports", "dashboards", "alerts", "monitoring"]);
+const READY = new Set(["overview", "realtime", "traffic", "behavior", "conversions", "annotations", "audience", "technology", "performance", "errors", "reports", "dashboards", "alerts", "monitoring", "replays", "team"]);
 
 export function SectionView({ slug }: { slug: string }) {
   const { project, projects, projectId, version, invalidate } = useDashboard();

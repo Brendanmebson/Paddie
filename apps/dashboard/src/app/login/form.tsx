@@ -40,7 +40,11 @@ export function LoginForm() {
       }
       const result = await supabase().auth.signInWithPassword({ email: email.trim(), password });
       // The button stays busy while the dashboard loads.
-      if (!result.error) return window.location.replace("/overview");
+      if (!result.error) {
+        // Back to the invitation that sent them here. No other address is followed.
+        const next = new URLSearchParams(window.location.search).get("next") ?? "";
+        return window.location.replace(/^\/invite\/[0-9a-f]{64}$/.test(next) ? next : "/overview");
+      }
       setError(result.error.status === 429 ? "Too many attempts. Wait a while, then try again." : "Wrong email or password.");
     } catch {
       setError("The server could not be reached. Try again.");

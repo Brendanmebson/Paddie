@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Phase 9: Replay, sharing, team and ad spend
+
+Added
+
+- Session replay with `paddie-replay.js` and the `paddie-replay` function, off until switched on, with text, fields and images masked in the browser.
+- Team invitations by link, as editor or viewer.
+- Public read-only summary pages.
+- Ad spend uploaded from Google Ads or Meta CSV exports, matched to campaigns.
+- Plan switches for these four features. All are on for every plan.
+
+Not built
+
+- The mobile SDK.
+
 ### Phase 8: Connections and monitoring
 
 Added

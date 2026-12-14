@@ -19,7 +19,8 @@ test("every sidebar section routes and renders", async ({ page }) => {
   await settled(page, "Overview");
   for (const section of SECTIONS) {
     await nav(page).getByRole("link", { name: section, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/${section.toLowerCase()}`));
+    // The address is the first word of the name: "Team and sharing" is at /team.
+    await expect(page).toHaveURL(new RegExp(`/${section.toLowerCase().split(" ")[0]}`));
     await settled(page, section);
     await expect(nav(page).getByRole("link", { name: section, exact: true })).toHaveAttribute("aria-current", "page");
   }

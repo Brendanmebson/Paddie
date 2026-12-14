@@ -10,6 +10,8 @@ export type Project = {
   plan: Plan;
   retentionDays: number;
   createdAt: number;
+  /** Session replay is switched on. */
+  replay?: boolean;
 };
 
 export type NewProject = Pick<Project, "name" | "domain" | "timezone" | "currency" | "allowedOrigins">;
@@ -117,7 +119,24 @@ export type WidgetKind = "metric" | "trend" | "pages" | "sources" | "goals";
 export type Widget = { id: string; kind: WidgetKind; metric: MetricId; width: 1 | 2 };
 export type Dashboard = { id: string; projectId: string; name: string; isDefault: boolean; layout: Widget[] };
 export type Segment = { id: string; projectId: string; name: string; filters: Filters };
-export type Member = { id: string; projectId: string; email: string; role: Role };
+export type Member = { id: string; projectId: string; email: string; role: Role; /** The signed-in account. */ self?: boolean };
+export type Invitation = { id: string; email: string; role: Role; expiresAt: number };
+export type AdPlatform = "google" | "meta" | "other";
+/** One campaign's spend on one day, as uploaded. */
+export type AdSpend = { date: string; platform: AdPlatform; campaign: string; spend: number; clicks: number; impressions: number };
+export type AdResult = Omit<AdSpend, "date"> & { sessions: number; converted: number };
+export type Replay = {
+  id: string;
+  startedAt: number;
+  lastAt: number;
+  bytes: number;
+  country: string | null;
+  device: string | null;
+  browser: string | null;
+  entryPath: string | null;
+};
+/** One recorded event, in rrweb's format. */
+export type ReplayEvent = { type: number; timestamp: number; data: unknown };
 export type WriteKey = { id: string; projectId: string; key: string; createdAt: number; revokedAt: number | null };
 export type PrivacySettings = { id: string; projectId: string; respectDnt: boolean; consentMode: boolean; returningUsers: boolean };
 

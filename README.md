@@ -83,6 +83,31 @@ supabase functions deploy paddie-hooks --no-verify-jwt --use-api --project-ref <
 supabase functions deploy paddie-monitor --no-verify-jwt --use-api --project-ref <ref>
 ```
 
+## Session replay
+
+Off until the project's owner switches it on under Replays. It is a separate script, added after the tracking snippet; the Replays page shows it ready to copy.
+
+```sh
+supabase functions deploy paddie-replay --no-verify-jwt --use-api --project-ref <ref>
+```
+
+- **Masked by default.** Text and form fields are replaced, and images, video, canvas and frames are left out, before anything leaves the visitor's browser. `data-paddie-unmask` shows the text of one part; `data-paddie-block` leaves one out.
+- **Limits.** Recordings are kept 14 days, at most 8 MB for a visit and 100 MB for a project. They are stored in the database, so on a shared project they use its space.
+- It honours the same opt-outs as the tracker. Say in your privacy notice that visits are recorded.
+
+## Team and sharing
+
+- **Invitations.** The owner creates a link for an email address, as editor or viewer, and sends it themselves; PADDIE sends no email for it. It works once, for seven days, for an account with that address. Addresses are not verified yet, so treat the link as a secret.
+- **Public page.** The owner can create a link to a read-only summary: totals, top pages, sources, countries and devices. Anyone with the link sees it until sharing is stopped. The dashboard's server needs `SUPABASE_SECRET_KEY` to draw it.
+
+## Ad spend
+
+Under Traffic, upload the daily campaign CSV exported from Google Ads or Meta, with Day, Campaign and Cost (or Amount spent) columns. Campaigns are matched to `utm_campaign`, giving cost per session and per conversion. Uploading the same days again replaces them. Amounts are read as the project's currency; nothing is converted.
+
+## Plans
+
+Replay, sharing, teams and ad import are each switched per plan in `paddie_private.plan_features`. Every plan has all four today. No usage limits are enforced by plan and there is no billing.
+
 ## Collecting data
 
 1. Apply the database changes (`pnpm db:apply`, below) and add `paddie` under Project Settings > Data API > Exposed schemas.

@@ -26,6 +26,7 @@ export type ProjectRow = {
   plan: Project["plan"];
   retention_days: number;
   created_at: string;
+  replay?: boolean;
 };
 
 export const toProject = (row: ProjectRow): Project => ({
@@ -38,6 +39,7 @@ export const toProject = (row: ProjectRow): Project => ({
   plan: row.plan,
   retentionDays: row.retention_days,
   createdAt: Date.parse(row.created_at!),
+  replay: row.replay,
 });
 
 const FIGURES = ["users", "sessions", "pageviews", "bounces", "duration_ms", "entrances", "exits"] as const;

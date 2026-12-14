@@ -10,3 +10,4 @@ next-env.d.ts
 .DS_Store
 seed-output/
 apps/dashboard/public/paddie.js
+apps/dashboard/public/paddie-replay.js

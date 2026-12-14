@@ -542,6 +542,22 @@ export const seedSource: DataSource = {
 
   // Nothing is ever sent from the demo.
   deliveries: () => respond(() => []),
+  // The demo has no accounts, uploads or recordings.
+  members: () => respond(() => []),
+  invitations: () => respond(() => []),
+  invite: () => Promise.reject(new Error("Invitations work with real data.")),
+  cancelInvitation: () => respond(() => undefined),
+  setRole: () => respond(() => undefined),
+  removeMember: () => respond(() => undefined),
+  shareToken: () => respond(() => null),
+  share: () => Promise.reject(new Error("Public pages work with real data.")),
+  unshare: () => respond(() => undefined),
+  adReport: () => respond(() => []),
+  importAdSpend: () => Promise.reject(new Error("Imports work with real data.")),
+  clearAdSpend: () => respond(() => undefined),
+  replays: () => respond(() => []),
+  replayEvents: () => respond(() => []),
+  deleteReplay: () => respond(() => undefined),
   // There is nothing to monitor or connect to in the demo.
   uptime: () => respond(() => ({ starts: [], granularity: "day" as const, monitors: [] })),
   deployments: () => respond(() => []),

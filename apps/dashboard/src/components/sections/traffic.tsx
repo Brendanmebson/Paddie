@@ -9,6 +9,7 @@ import { ChartPanel } from "../data/chart-panel";
 import { MetricStrip, metricFrom } from "../data/metric-strip";
 import { Segmented } from "../ui/field";
 import { Panel } from "../ui/panel";
+import { AdSpendPanel } from "./ad-spend";
 import { rankChart, rankRows } from "./charts";
 import { BreakdownTable, useQueryData } from "./shared";
 
@@ -68,6 +69,7 @@ export function Traffic() {
       >
         <BreakdownTable key={campaignBy} label="Campaigns" heading={title(campaignBy)} rows={campaigns} />
       </Panel>
+      {LIVE && <AdSpendPanel />}
       <Panel id="landing" title="Landing pages" subtitle="The first page of each session">
         <BreakdownTable label="Landing pages" heading="Entry page" rows={landing} />
       </Panel>

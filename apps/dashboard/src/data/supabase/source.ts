@@ -2,7 +2,7 @@ import { VITAL_THRESHOLDS, VITALS } from "@paddie/shared";
 import { bucketStarts, cohortWeeks, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/browser";
 import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Journey, MonitorStats, Realtime, SlowPage } from "../source";
-import type { Collections, Deployment, DimensionId, ServiceReading, Filters, Project, Query, WriteKey } from "../types";
+import type { AdResult, Collections, Deployment, DimensionId, Member, ReplayEvent, ServiceReading, Filters, Project, Query, WriteKey } from "../types";
 import {
   fromRow,
   toErrorGroups,
@@ -47,6 +47,11 @@ const notYet = () => Promise.reject(new Error("This arrives in a later phase."))
 function unwrap<T>({ data, error }: { data: unknown; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
   return data as T;
+}
+
+/** The access rules skip rows without an error, so a change that touched nothing is one that was refused. */
+function changed(result: { data: unknown; error: { message: string } | null }) {
+  if (!unwrap<unknown[]>(result).length) throw new Error("This could not be changed.");
 }
 
 let cached: Project[] | null = null;
@@ -237,6 +242,7 @@ export const supabaseSource: DataSource = {
       timezone: patch.timezone,
       currency: patch.currency,
       retention_days: patch.retentionDays,
+      replay: patch.replay,
     };
     unwrap(await supabase().from("projects").update(columns).eq("id", id));
     cached = null;
@@ -372,6 +378,80 @@ export const supabaseSource: DataSource = {
     unwrap<string>(
       await supabase().rpc("connect", { p_id: id, p_project: projectId, p_provider: provider, p_name: name, p_external: externalId, p_secret: secret }),
     ),
+
+  members: async (projectId) => {
+    const [{ data }, rows] = await Promise.all([supabase().auth.getUser(), supabase().rpc("members", { p_project: projectId })]);
+    return unwrap<{ user_id: string; email: string; role: Member["role"] }[]>(rows).map((r) => ({
+      id: r.user_id,
+      projectId,
+      email: r.email,
+      role: r.role,
+      self: r.user_id === data.user?.id,
+    }));
+  },
+
+  invitations: async (projectId) => {
+    type Row = { id: string; email: string; role: Member["role"]; expires_at: string };
+    const query = supabase().from("invitations").select("id, email, role, expires_at").eq("project_id", projectId).order("created_at");
+    return unwrap<Row[]>(await query).map((r) => ({ id: r.id, email: r.email, role: r.role, expiresAt: Date.parse(r.expires_at) }));
+  },
+
+  invite: async (projectId, email, role) => unwrap<string>(await supabase().rpc("invite", { p_project: projectId, p_email: email, p_role: role })),
+
+  cancelInvitation: async (id) => void changed(await supabase().from("invitations").delete().eq("id", id).select("id")),
+
+  setRole: async (projectId, userId, role) =>
+    void changed(await supabase().from("project_members").update({ role }).eq("project_id", projectId).eq("user_id", userId).select("user_id")),
+
+  removeMember: async (projectId, userId) =>
+    void changed(await supabase().from("project_members").delete().eq("project_id", projectId).eq("user_id", userId).select("user_id")),
+
+  shareToken: async (projectId) => unwrap<{ token: string }[]>(await supabase().from("shares").select("token").eq("project_id", projectId))[0]?.token ?? null,
+
+  share: async (projectId) => unwrap<string>(await supabase().rpc("share", { p_project: projectId })),
+
+  unshare: async (projectId) => void changed(await supabase().from("shares").delete().eq("project_id", projectId).select("project_id")),
+
+  adReport: async (q) => {
+    const rows = await supabase().rpc("ad_report", { p_project: q.projectId, p_from: iso(q.from), p_to: iso(q.to) });
+    return unwrap<AdResult[]>(rows).map((r) => ({ ...r, spend: Number(r.spend) }));
+  },
+
+  importAdSpend: async (projectId, rows) => {
+    // Uploading the same days again replaces them.
+    for (let i = 0; i < rows.length; i += 500) {
+      const batch = rows.slice(i, i + 500).map((r) => ({ ...r, project_id: projectId }));
+      unwrap(await supabase().from("ad_spend").upsert(batch));
+    }
+  },
+
+  clearAdSpend: async (projectId) => void unwrap(await supabase().from("ad_spend").delete().eq("project_id", projectId)),
+
+  replays: async (projectId) => {
+    type Row = { id: string; started_at: string; last_at: string; bytes: number; country: string | null; device_type: string | null; browser: string | null; entry_path: string | null };
+    return unwrap<Row[]>(await supabase().rpc("replay_list", { p_project: projectId })).map((r) => ({
+      id: r.id,
+      startedAt: Date.parse(r.started_at),
+      lastAt: Date.parse(r.last_at),
+      bytes: r.bytes,
+      country: r.country,
+      device: r.device_type,
+      browser: r.browser,
+      entryPath: r.entry_path,
+    }));
+  },
+
+  replayEvents: async (id) => {
+    const events: ReplayEvent[] = [];
+    // A few chunks at a time: each can be large.
+    for (let from = 0; ; from += 20) {
+      const rows = unwrap<{ events: ReplayEvent[] }[]>(await supabase().from("replay_chunks").select("events").eq("replay_id", id).order("id").range(from, from + 19));
+      for (const row of rows) events.push(...row.events);
+      if (rows.length < 20) return events.sort((a, b) => a.timestamp - b.timestamp);
+    }
+  },
+
+  deleteReplay: async (id) => void changed(await supabase().from("replays").delete().eq("id", id).select("id")),
 
   deliveries: async (projectId) => {
     const query = supabase().from("notifications").select("*").order("created_at", { ascending: false }).limit(30);

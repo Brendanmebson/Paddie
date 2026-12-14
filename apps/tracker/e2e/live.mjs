@@ -159,7 +159,25 @@ try {
   assert.ok((await rows("uptime_checks?select=id")).length >= 2, "two failed checks come first");
   assert.equal((await rows("incidents?select=id&ended_at=is.null")).length, 1);
 
-  console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected, alert raised and handled, signed deploy recorded, unsigned one rejected, failed build and dead site alerted.`);
+  // Phase 9. The replay function: nothing is taken until the owner switches recording on.
+  const record = (from) =>
+    fetch(`${api}/functions/v1/paddie-replay`, {
+      method: "POST",
+      headers: { origin: from, "content-type": "text/plain" },
+      body: JSON.stringify({ key: writeKey, session: `replay-${run}`, events: [{ type: 4, timestamp: Date.now(), data: { href: `${from}/`, width: 800, height: 600 } }] }),
+    });
+  assert.equal((await record(origin)).status, 403, "recording is off until switched on");
+  const switched = await fetch(`${api}/rest/v1/projects?id=eq.${project.id}`, {
+    method: "PATCH",
+    headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", "content-profile": "paddie" },
+    body: JSON.stringify({ replay: true }),
+  });
+  assert.ok(switched.ok, `switching recording on: ${switched.status}`);
+  assert.equal((await record("https://evil.example")).status, 403, "another origin must be rejected");
+  assert.equal((await record(origin)).status, 204);
+  assert.equal((await rows("replays?select=id")).length, 1);
+
+  console.log(`Live test passed: replay stored once switched on, page view stored,${ms} ms visible time, foreign origin rejected, alert raised and handled, signed deploy recorded, unsigned one rejected, failed build and dead site alerted.`);
 } finally {
   await browser.close();
   server.close();

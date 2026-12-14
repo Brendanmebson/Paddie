@@ -2,6 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { LIVE, SUPABASE_KEY, SUPABASE_URL } from "./lib/supabase/env";
 
+/** Pages whose address is itself a secret. */
+const LINKS = /^\/(share|invite)\//;
+
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
@@ -41,12 +44,17 @@ export async function proxy(request: NextRequest) {
     });
     const { data } = await supabase.auth.getClaims();
     const path = request.nextUrl.pathname;
-    if (!data?.claims && path !== "/login") {
+    // A shared page is for anyone with its link, and an invitation asks for sign-in itself.
+    if (!data?.claims && path !== "/login" && !LINKS.test(path)) {
       response = NextResponse.redirect(new URL("/login", request.url));
     }
   }
 
   response.headers.set("Content-Security-Policy", csp);
+  if (LINKS.test(request.nextUrl.pathname)) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
   return response;
 }
 

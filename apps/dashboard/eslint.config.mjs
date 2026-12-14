@@ -1,5 +1,5 @@
 import next from "eslint-config-next/core-web-vitals";
 import typescript from "eslint-config-next/typescript";
 
-const config = [...next, ...typescript, { ignores: [".next/**", "next-env.d.ts", "test-results/**", "public/paddie.js"] }];
+const config = [...next, ...typescript, { ignores: [".next/**", "next-env.d.ts", "test-results/**", "public/paddie.js", "public/paddie-replay.js"] }];
 export default config;

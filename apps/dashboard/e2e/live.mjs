@@ -349,8 +349,73 @@ try {
   await page.getByRole("button", { name: "Add alert" }).click();
   await page.getByRole("cell", { name: "Failed deploy", exact: true }).waitFor();
 
+  // Phase 9. Questions the dashboard asks before deleting are answered yes.
+  page.on("dialog", (question) => void question.accept());
+
+  // Ad spend from a Google Ads export, uploaded and still there after loading again.
+  await page.goto(`${base}/traffic?project=${project.id}&range=today`);
+  const today = new Date().toISOString().slice(0, 10);
+  await page.getByLabel("CSV from Google Ads or Meta").setInputFiles({ name: "ads.csv", mimeType: "text/csv", buffer: Buffer.from(`Day,Campaign,Cost,Clicks\n${today},Autumn,40,8\n`) });
+  await page.getByRole("button", { name: "Import" }).click();
+  await page.getByText("Imported.").waitFor();
+  await page.reload();
+  await page.getByRole("cell", { name: "Autumn", exact: true }).waitFor();
+
+  // Recording is switched on, a recording arrives, and it plays.
+  await page.goto(`${base}/replays?project=${project.id}`);
+  await page.getByRole("switch", { name: "Recording is off" }).click();
+  await page.getByRole("switch", { name: "Recording is on" }).waitFor();
+  await page.getByLabel("Replay snippet").waitFor();
+  const element = (tagName, id, childNodes) => ({ type: 2, tagName, attributes: {}, childNodes, id });
+  const recorded = element("html", 2, [element("body", 3, [element("h1", 4, [{ type: 3, textContent: "Recorded page", id: 5 }])])]);
+  const at = Date.now();
+  await record("replay_ingest", {
+    p_key: key.write_key,
+    p_origin: origin,
+    p_session: `first-${run}`,
+    p_events: [
+      { type: 4, data: { href: `${origin}/`, width: 800, height: 600 }, timestamp: at },
+      { type: 2, data: { node: { type: 0, childNodes: [recorded], id: 1 }, initialOffset: { top: 0, left: 0 } }, timestamp: at + 1 },
+      { type: 3, data: { source: 3, id: 1, x: 0, y: 0 }, timestamp: at + 3000 },
+    ],
+  });
+  await page.reload();
+  await page.getByRole("region", { name: "Recordings table" }).locator("tbody tr").first().getByRole("button").first().click();
+  await page.frameLocator(".replay-stage iframe").getByText("Recorded page").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Delete recording" }).click();
+  await page.getByText("No recordings").waitFor();
+
+  // A public page, seen with no account, and gone when sharing stops.
+  const team = `${base}/team?project=${project.id}`;
+  await page.goto(team);
+  await page.getByRole("button", { name: "Create public link" }).click();
+  const shared = await page.getByLabel("Public link").inputValue();
+  assert.match(shared, /\/share\/[0-9a-f]{64}$/);
+  const open = await (await fetch(shared)).text();
+  assert.ok(open.includes("Known site") && open.includes("/pricing"), "the public page shows the figures to anyone");
+  await page.getByRole("button", { name: "Stop sharing" }).click();
+  await page.getByRole("button", { name: "Create public link" }).waitFor();
+  assert.ok(!(await (await fetch(shared)).text()).includes("Known site"), "a link that was withdrawn shows nothing");
+
+  // An invitation: the other account signs in from the link, joins, and can only look.
+  await page.getByLabel("Email", { exact: true }).fill(newcomer);
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  const invitation = await page.getByLabel(`Invitation link for ${newcomer}`).inputValue();
+  await page.context().clearCookies();
+  await page.goto(invitation);
+  await page.getByRole("link", { name: "Sign in to accept" }).click();
+  await signIn(newcomer, password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Join the project" }).click();
+  await page.waitForURL(/\/overview/);
+  await page.goto(team);
+  await page.getByRole("cell", { name: newcomer }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Create invitation" }).count(), 0, "a viewer cannot invite");
+  assert.equal(await page.getByRole("button", { name: "Create public link" }).count(), 0, "or make the project public");
+
   assert.deepEqual(problems, []);
-  console.log("Live dashboard test passed: monitoring, sign in, known figures, traffic, realtime, audience, technology, performance, errors, goals, funnel, forms, annotations, segments, behavior.");
+  console.log("Live dashboard test passed: invitations, public page, ad spend, replay, monitoring,sign in, known figures, traffic, realtime, audience, technology, performance, errors, goals, funnel, forms, annotations, segments, behavior.");
 } finally {
   await browser?.close();
   server.kill();

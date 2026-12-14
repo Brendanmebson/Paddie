@@ -3,8 +3,14 @@ import type { Cell } from "@/lib/csv";
 import type { CompareMode, Granularity } from "@/lib/dates";
 import type { CohortRow, PageStats, Totals } from "@/lib/aggregate";
 import type {
+  AdResult,
+  AdSpend,
   CollectionName,
   Collections,
+  Invitation,
+  Member,
+  Replay,
+  ReplayEvent,
   Delivery,
   Deployment,
   Incident,
@@ -156,6 +162,26 @@ export type DataSource = {
   serviceReadings(projectId: string): Promise<ServiceReading[]>;
   /** Stores the token or webhook secret where it can be used and never read back. Returns the new id. */
   connect(input: NewConnection): Promise<string>;
+
+  members(projectId: string): Promise<Member[]>;
+  invitations(projectId: string): Promise<Invitation[]>;
+  /** Returns the secret part of the link to give the person. It cannot be read again. */
+  invite(projectId: string, email: string, role: "editor" | "viewer"): Promise<string>;
+  cancelInvitation(id: string): Promise<void>;
+  setRole(projectId: string, userId: string, role: "editor" | "viewer"): Promise<void>;
+  removeMember(projectId: string, userId: string): Promise<void>;
+  /** The token of the project's public page, or null when it has none. */
+  shareToken(projectId: string): Promise<string | null>;
+  share(projectId: string): Promise<string>;
+  unshare(projectId: string): Promise<void>;
+
+  adReport(query: Query): Promise<AdResult[]>;
+  importAdSpend(projectId: string, rows: AdSpend[]): Promise<void>;
+  clearAdSpend(projectId: string): Promise<void>;
+
+  replays(projectId: string): Promise<Replay[]>;
+  replayEvents(id: string): Promise<ReplayEvent[]>;
+  deleteReplay(id: string): Promise<void>;
 
   list<C extends CollectionName>(collection: C, projectId: string): Promise<Collections[C][]>;
   save<C extends CollectionName>(collection: C, item: Collections[C]): Promise<void>;

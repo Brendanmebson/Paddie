@@ -14,6 +14,8 @@ import {
   Settings,
   ShieldCheck,
   Target,
+  UserPlus,
+  Video,
   Users,
   Waypoints,
   type LucideIcon,
@@ -38,7 +40,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
         label: "Traffic",
         icon: Waypoints,
         filters: true,
-        anchors: [["channels", "Sources and channels"], ["referrers", "Referrers and search"], ["campaigns", "Campaigns"], ["landing", "Landing pages"], ["geography", "Geography"]],
+        anchors: [["channels", "Sources and channels"], ["referrers", "Referrers and search"], ["campaigns", "Campaigns"], ["ads", "Ad spend"], ["landing", "Landing pages"], ["geography", "Geography"]],
       },
       {
         slug: "behavior",
@@ -64,6 +66,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
         filters: true,
         anchors: [["visitors", "Visitors"], ["engagement", "Engagement"], ["retention", "Retention"], ["journeys", "Visitor timeline"]],
       },
+      { slug: "replays", hue: 5, label: "Replays", icon: Video },
       {
         slug: "technology",
         hue: 1,
@@ -89,6 +92,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
       { slug: "dashboards", hue: 1, label: "Dashboards", icon: LayoutGrid, filters: true },
       { slug: "alerts", hue: 2, label: "Alerts", icon: Bell },
       { slug: "annotations", hue: 6, label: "Annotations", icon: Flag },
+      { slug: "team", hue: 1, label: "Team and sharing", icon: UserPlus, anchors: [["members", "Members"], ["public", "Public page"]] },
     ],
   },
   {
