@@ -43,6 +43,7 @@ async function open(page: Page, init?: () => void, path = "/", html = HTML) {
       return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
     }
     if (url.pathname === "/paddie.js") return route.fulfill({ contentType: "text/javascript", body: tracker });
+    if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: APP });
     return route.fulfill({ contentType: "text/html", body: html });
   });
   await page.goto(`http://site.test${path}`);
@@ -50,8 +51,8 @@ async function open(page: Page, init?: () => void, path = "/", html = HTML) {
 }
 
 const all = (sent: Sent[]) => sent.flatMap((b) => b.events);
-// Clicks and scrolling have their own tests below.
-const events = (sent: Sent[]) => all(sent).filter((e) => e.type !== "scroll" && e.type !== "click");
+// Clicks, scrolling and speed measurements have their own tests below.
+const events = (sent: Sent[]) => all(sent).filter((e) => e.type !== "scroll" && e.type !== "click" && e.type !== "vital");
 const visible = (page: Page, value: "visible" | "hidden") => page.evaluate((v) => (window as never as { setVisibility: (v: string) => void }).setVisibility(v), value);
 const wait = async (page: Page, ms: number) => {
   await page.clock.runFor(ms);
@@ -272,4 +273,114 @@ test("can have form tracking turned off", async ({ page }) => {
   await page.click("#send");
   await wait(page, 3000);
   expect(forms(sent)).toEqual([]);
+});
+
+const BROKEN = `<!doctype html><title>Broken</title>
+<script src="/paddie.js" data-key="pk_live_test" data-api="http://api.test/ingest"></script>
+<script src="/app.js?token=secret"></script>`;
+// A file of its own, so that the browser says where the error happened.
+const APP = `function fail() { throw new TypeError("Cart is empty"); }`;
+
+const errors = (sent: Sent[]) => all(sent).filter((e) => e.type === "error");
+
+test("reports a thrown error with where it happened, without the query", async ({ page }) => {
+  const sent = await open(page, undefined, "/", BROKEN);
+  await wait(page, 1000);
+  // Not from a timer: the test clock runs those itself and would swallow the error.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) {
+      const script = document.createElement("script");
+      script.textContent = "fail()";
+      document.head.append(script);
+    }
+  });
+  await wait(page, 3000);
+  expect(errors(sent).map((e) => e.name)).toEqual(["Uncaught TypeError: Cart is empty", "Uncaught TypeError: Cart is empty"]);
+  expect(errors(sent)[0]?.props).toMatchObject({ source: "/app.js", line: 1 });
+  expect(JSON.stringify(sent)).not.toContain("secret");
+});
+
+test("reports an unhandled rejection, and nothing from a value that is not an error", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 1000);
+  await page.evaluate(() => {
+    void Promise.reject(new Error("Payment failed"));
+    void Promise.reject({ email: "ada@example.test" });
+  });
+  await wait(page, 3000);
+  expect(errors(sent).map((e) => e.name).sort()).toEqual(["Unhandled rejection", "Unhandled rejection: Error: Payment failed"]);
+  expect(JSON.stringify(sent)).not.toContain("ada@");
+});
+
+test("stops after ten errors on a page", async ({ page }) => {
+  const sent = await open(page);
+  await wait(page, 1000);
+  await page.evaluate(() => {
+    for (let i = 0; i < 25; i++) void Promise.reject(new Error(`n${i}`));
+  });
+  await wait(page, 3000);
+  expect(errors(sent)).toHaveLength(10);
+});
+
+const SLOW = `<!doctype html><title>Speed</title>
+<script src="/paddie.js" data-key="pk_live_test" data-api="http://api.test/ingest"></script>
+<h1>A heading large enough to be painted</h1><button id="work">Work</button><p id="below">Below</p>
+<script>document.querySelector("#work").onclick = () => { const end = Date.now() + 120; while (Date.now() < end); };</script>`;
+
+const vitals = (sent: Sent[]) => all(sent).filter((e) => e.type === "vital");
+
+// These use the browser's own clock: a controlled one would also control what is being measured.
+async function measured(page: Page, html = SLOW) {
+  const sent: Sent[] = [];
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+    Object.defineProperty(Navigator.prototype, "userAgent", { get: () => "Mozilla/5.0 (Macintosh) Chrome/120 Safari/537.36" });
+    navigator.sendBeacon = (url, body) => (void fetch(url, { method: "POST", body, keepalive: true }), true);
+  });
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.host === "api.test") {
+      sent.push(JSON.parse(route.request().postData()!));
+      return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+    }
+    if (url.pathname === "/paddie.js") return route.fulfill({ contentType: "text/javascript", body: tracker });
+    return route.fulfill({ contentType: "text/html", body: html });
+  });
+  await page.goto("http://site.test/landing");
+  return sent;
+}
+const hide = (page: Page) => page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+
+test("sends the five Web Vitals of the landing page when it is left", async ({ page }) => {
+  const sent = await measured(page);
+  await page.waitForTimeout(500);
+  // A shift the visitor did not cause, then a slow response to a click.
+  await page.evaluate(() => document.querySelector("h1")!.style.setProperty("margin-top", "200px"));
+  await page.waitForTimeout(700);
+  await page.click("#work");
+  await page.waitForTimeout(500);
+  await page.evaluate(() => history.pushState({}, "", "/next"));
+  await hide(page);
+  await expect.poll(() => vitals(sent).length).toBe(5);
+  const value = Object.fromEntries(vitals(sent).map((e) => [e.name, e.props?.value as number]));
+  expect(Object.keys(value).sort()).toEqual(["CLS", "FCP", "INP", "LCP", "TTFB"]);
+  expect(value.CLS).toBeGreaterThan(0);
+  expect(value.INP).toBeGreaterThanOrEqual(100);
+  expect(value.FCP).toBeGreaterThan(0);
+  expect(value.LCP).toBeGreaterThan(0);
+  expect(vitals(sent).every((e) => e.path === "/landing")).toBe(true);
+  // Nothing has grown, so nothing is sent again.
+  await hide(page);
+  await page.waitForTimeout(1500);
+  expect(vitals(sent)).toHaveLength(5);
+});
+
+test("can have errors and speed measurements turned off", async ({ page }) => {
+  const sent = await measured(page, SLOW.replace("data-api", 'data-track-errors="false" data-track-vitals="false" data-api'));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => void Promise.reject(new Error("unseen")));
+  await page.waitForTimeout(300);
+  await hide(page);
+  await page.waitForTimeout(1500);
+  expect(all(sent).filter((e) => e.type === "vital" || e.type === "error")).toEqual([]);
 });

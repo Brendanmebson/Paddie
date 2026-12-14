@@ -1,6 +1,7 @@
 // Turns database rows into the shapes the interface uses. No network here, so it can be unit tested.
+import { VITALS, type VitalName } from "@paddie/shared";
 import type { PageStats, Totals } from "@/lib/aggregate";
-import type { Audience, CountRow, EventRow, FormRow, GoalResult, PathGraph, Realtime, Retention } from "../source";
+import type { Audience, CountRow, ErrorGroup, EventRow, FormRow, GoalResult, PathGraph, Realtime, Retention, VitalResult } from "../source";
 import type { Annotation, Funnel, Goal, Project, Segment } from "../types";
 
 export type ReportRow = {
@@ -70,6 +71,41 @@ export function toTotals(row: ReportRow | undefined): Totals {
     revenue: 0,
   };
 }
+
+export type VitalRow = {
+  name: VitalName;
+  samples: number;
+  p75: number;
+  p95: number;
+  good: number;
+  poor: number;
+  series: (number | null)[];
+};
+
+/** All five metrics, with NaN where nothing was measured. */
+export function toVitals(rows: readonly VitalRow[], previous: readonly VitalRow[] | null, buckets: number): VitalResult[] {
+  return VITALS.map((name) => {
+    const row = rows.find((r) => r.name === name);
+    const share = (count: number) => (row?.samples ? count / row.samples : 0);
+    return {
+      name,
+      p75: row?.p75 ?? Number.NaN,
+      p95: row?.p95 ?? Number.NaN,
+      previousP75: previous ? (previous.find((r) => r.name === name)?.p75 ?? Number.NaN) : null,
+      distribution: {
+        good: share(row?.good ?? 0),
+        needsImprovement: share(row ? row.samples - row.good - row.poor : 0),
+        poor: share(row?.poor ?? 0),
+      },
+      series: Array.from({ length: buckets }, (_, i) => row?.series[i] ?? Number.NaN),
+    };
+  });
+}
+
+export type ErrorRows = { sessions: number; groups: (Omit<ErrorGroup, "id" | "stack"> & { stack: string | null })[] };
+
+export const toErrorGroups = (rows: ErrorRows["groups"]): ErrorGroup[] =>
+  rows.map(({ stack, ...group }) => ({ ...group, id: `${group.message}|${group.source}`, ...(stack && { stack }) }));
 
 /** The duration and frequency buckets, in the order the database counts them. */
 const DURATIONS = ["Under 10s", "10 to 30s", "30s to 1m", "1 to 3m", "3 to 10m", "10m or more"];

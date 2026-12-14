@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   fromRow,
+  toErrorGroups,
+  toVitals,
   toAudience,
   toRetention,
   type RetentionRow,
@@ -126,5 +128,27 @@ describe("audience figures", () => {
       { start: 30, size: 1, weeks: [1, null, null] },
     ]);
     expect(result).toMatchObject({ day1: 3 / 8, day7: null, day30: null });
+  });
+});
+
+describe("performance figures", () => {
+  const lcp = { name: "LCP" as const, samples: 8, p75: 3500, p95: 4500, good: 4, poor: 1, series: [3000, null] };
+
+  it("gives all five metrics, with nothing where nothing was measured", () => {
+    const [first, second] = toVitals([lcp], [], 2);
+    expect(first).toEqual({
+      name: "LCP", p75: 3500, p95: 4500, previousP75: Number.NaN,
+      distribution: { good: 0.5, needsImprovement: 0.375, poor: 0.125 },
+      series: [3000, Number.NaN],
+    });
+    expect(second).toMatchObject({ name: "INP", p75: Number.NaN, previousP75: Number.NaN, distribution: { good: 0, poor: 0 } });
+    expect(toVitals([lcp], null, 1)).toHaveLength(5);
+    expect(toVitals([lcp], null, 1)[0]?.previousP75).toBeNull();
+  });
+
+  it("names each error group, and keeps a stack only when there is one", () => {
+    const group = { message: "boom", source: "/app.js:3", count: 1, sessions: 1, firstSeen: 1, lastSeen: 2, series: [1] };
+    expect(toErrorGroups([{ ...group, stack: null }])).toEqual([{ ...group, id: "boom|/app.js:3" }]);
+    expect(toErrorGroups([{ ...group, stack: "at x" }])[0]?.stack).toBe("at x");
   });
 });

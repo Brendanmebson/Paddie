@@ -1,9 +1,14 @@
+import { VITAL_THRESHOLDS, VITALS } from "@paddie/shared";
 import { bucketStarts, cohortWeeks, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/browser";
-import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Journey, Realtime } from "../source";
+import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Journey, Realtime, SlowPage } from "../source";
 import type { Collections, DimensionId, Filters, Project, Query, WriteKey } from "../types";
 import {
   fromRow,
+  toErrorGroups,
+  toVitals,
+  type ErrorRows,
+  type VitalRow,
   toAudience,
   toRetention,
   type AudienceRow,
@@ -141,6 +146,17 @@ async function goalRows(projects: Project[], range: Range, starts: number[], fil
     ),
   );
 }
+
+/** Where "good" ends and "poor" begins for each metric, for the database to count against. */
+const LIMITS = Object.fromEntries(VITALS.map((name) => [name, [VITAL_THRESHOLDS[name].good, VITAL_THRESHOLDS[name].poor]]));
+
+/** Calls a function that works over all the covered projects at once. */
+async function together<T>(projects: Project[], name: string, args: Record<string, unknown>, filters: Filters) {
+  const result = await supabase().rpc(name, { p_projects: projects.map((p) => p.id), p_filters: applied(filters), ...args });
+  return unwrap<T>(result);
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
 
 /** New visitors for the whole range and then each bucket, added up over the projects. */
 async function newVisitors(projects: Project[], range: Range, starts: number[], filters: Filters) {
@@ -401,9 +417,31 @@ export const supabaseSource: DataSource = {
 
   journeys: async (q) =>
     (await perProject<Journey>(q.projectId, q, q.filters, "journeys")).sort((a, b) => b.start - a.start).slice(0, 60),
-  vitals: notYet,
-  slowPages: notYet,
-  errors: notYet,
+  vitals: async (q, compare) => {
+    const projects = await covered(q.projectId);
+    const zone = zoneOf(projects, q.projectId);
+    const granularity = granularityFor(q);
+    const starts = bucketStarts(q, granularity, zone);
+    const prev = previousRange(projects, q, compare, zone);
+    const read = (p_starts: number[], to: number) =>
+      p_starts.length
+        ? together<VitalRow[]>(projects, "vitals", { p_starts: p_starts.map(iso), p_to: iso(to), p_limits: LIMITS }, q.filters)
+        : Promise.resolve([]);
+    const [rows, before] = await Promise.all([read(starts, q.to), prev ? read([prev.from], prev.to) : null]);
+    return { starts, granularity, vitals: toVitals(rows, before, starts.length) };
+  },
+
+  slowPages: async (q, vital) =>
+    together<SlowPage[]>(await covered(q.projectId), "slow_pages", { p_from: iso(q.from), p_to: iso(q.to), p_vital: vital }, q.filters),
+
+  errors: async (q) => {
+    const projects = await covered(q.projectId);
+    const granularity = granularityFor(q);
+    const starts = bucketStarts(q, granularity, zoneOf(projects, q.projectId));
+    if (!starts.length) return { starts, granularity, groups: [], sessions: 0 };
+    const rows = await together<ErrorRows>(projects, "error_groups", { p_starts: starts.map(iso), p_to: iso(q.to) }, q.filters);
+    return { starts, granularity, sessions: rows.sessions, groups: toErrorGroups(rows.groups) };
+  },
   admin: notYet,
   exportData: notYet,
   save: async (collection, item) => {

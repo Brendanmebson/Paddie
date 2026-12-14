@@ -263,6 +263,9 @@
     }
   }, HEARTBEAT);
 
+  // Set below, when Web Vitals are collected.
+  let reportVitals = () => {};
+
   document.addEventListener("visibilitychange", () => {
     settle();
     visible = document.visibilityState !== "hidden";
@@ -271,11 +274,13 @@
       renew();
     } else {
       report("heartbeat");
+      reportVitals();
       flush(true);
     }
   });
   addEventListener("pagehide", () => {
     report("pageleave");
+    reportVitals();
     left = true;
     flush(true);
   });
@@ -319,6 +324,115 @@
   };
   addEventListener("click", onClick, true);
   addEventListener("auxclick", onClick, true);
+
+  // JavaScript errors. At most ten for a page load, so that an error in a loop cannot flood.
+  if (flag("data-track-errors", true)) {
+    let reported = 0;
+    // Addresses lose their query, which can carry tokens or personal details.
+    const bare = (text: string) => text.replace(/(https?:\/\/[^\s?#]+)[?#][^\s:)]*/g, "$1");
+    const failed = (message: string, source: string, line: number, column: number, stack?: string) => {
+      if (reported++ >= 10) return;
+      send("error", {
+        name: bare(message).slice(0, 200),
+        props: {
+          ...(source && { source: bare(source).replace(location.origin, ""), line, column }),
+          ...(stack && { stack: bare(stack).slice(0, 300) }),
+        },
+      });
+    };
+    addEventListener("error", (event) => {
+      if (event.message) failed(event.message, event.filename, event.lineno, event.colno, event.error?.stack);
+    });
+    addEventListener("unhandledrejection", (event) => {
+      const reason = event.reason;
+      const stack: string = reason?.stack ?? "";
+      // Only an error or a piece of text says what happened. Any other value could hold anything.
+      const what = reason instanceof Error ? `${reason.name}: ${reason.message}` : typeof reason === "string" ? reason : "";
+      const at = /(https?:\/\/[^\s)]+):(\d+):(\d+)/.exec(stack);
+      failed(`Unhandled rejection${what && `: ${what}`}`, at?.[1] ?? "", Number(at?.[2]), Number(at?.[3]), stack);
+    });
+  }
+
+  // Core Web Vitals of this page load. They are sent when the page is hidden, and again if they have
+  // grown by the next time.
+  if (flag("data-track-vitals", true) && window.PerformanceObserver) {
+    type Entry = PerformanceEntry & {
+      activationStart?: number;
+      responseStart: number;
+      value: number;
+      hadRecentInput: boolean;
+      interactionId?: number;
+    };
+    const landing = location.pathname;
+    const load = uuid().slice(0, 8);
+    const values: Record<string, number> = {};
+    const sent: Record<string, number> = {};
+    const drains: (() => void)[] = [];
+    const observe = (type: string, handle: (entry: Entry) => void, extra?: object) => {
+      try {
+        const observer = new PerformanceObserver((list) => (list.getEntries() as Entry[]).forEach(handle));
+        observer.observe({ type, buffered: true, ...extra });
+        drains.push(() => (observer.takeRecords() as Entry[]).forEach(handle));
+        return true;
+      } catch {
+        return false; // Not measured by this browser.
+      }
+    };
+
+    // A page rendered ahead of time starts counting when it is shown.
+    let shown = 0;
+    const since = (time: number) => Math.max(0, time - shown);
+    observe("navigation", (entry) => {
+      shown = entry.activationStart ?? 0;
+      values.TTFB = since(entry.responseStart);
+    });
+    // A page opened in a background tab paints late for reasons that are not the site's.
+    if (document.visibilityState !== "hidden") {
+      observe("paint", (entry) => {
+        if (entry.name === "first-contentful-paint") values.FCP = since(entry.startTime);
+      });
+      observe("largest-contentful-paint", (entry) => (values.LCP = since(entry.startTime)));
+    }
+
+    // Layout shift: the worst burst. A burst ends after a quiet second, or after five seconds.
+    let burst = 0;
+    let first = 0;
+    let last = 0;
+    const shifts = observe("layout-shift", (entry) => {
+      if (entry.hadRecentInput) return;
+      if (entry.startTime - last > 1000 || entry.startTime - first > 5000) {
+        burst = 0;
+        first = entry.startTime;
+      }
+      burst += entry.value;
+      last = entry.startTime;
+      values.CLS = Math.max(values.CLS ?? 0, burst);
+    });
+    if (shifts) values.CLS ??= 0;
+
+    // Interaction delay: the slowest interaction, passing over one outlier for every fifty.
+    const slowest = new Map<number, number>();
+    const interaction = (entry: Entry) => {
+      if (!entry.interactionId) return;
+      slowest.set(entry.interactionId, Math.max(slowest.get(entry.interactionId) ?? 0, entry.duration));
+      const ordered = [...slowest].sort((a, b) => b[1] - a[1]);
+      if (ordered.length > 10) slowest.delete(ordered.pop()![0]);
+      const skip = Math.floor(((performance as { interactionCount?: number }).interactionCount ?? 0) / 50);
+      values.INP = ordered[Math.min(skip, ordered.length - 1)]![1];
+    };
+    observe("event", interaction, { durationThreshold: 40 });
+    observe("first-input", interaction);
+
+    reportVitals = () => {
+      if (!enabled()) return;
+      for (const drain of drains) drain();
+      for (const name in values) {
+        const places = name === "CLS" ? 1000 : 1;
+        const value = Math.round(values[name]! * places) / places;
+        if (sent[name] !== value) push({ type: "vital", at: Date.now(), name, path: landing, props: { value: (sent[name] = value), load } });
+      }
+    };
+  }
 
   (window as { paddie?: unknown }).paddie = {
     pageview: () => pageview(),

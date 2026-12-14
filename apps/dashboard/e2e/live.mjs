@@ -60,6 +60,11 @@ await visit("third", ["/", "/pricing"]);
 const later = (type, name, properties) => ({ type, name, path: "/", at: new Date().toISOString(), properties });
 await send("first", [later("click", "signup-button", { x: 156, y: 120, h: 4000 }), later("scroll", null, { depth: 50 }), later("form_submit", "contact", { ok: true })]);
 await send("second", [later("form_submit", "contact", { ok: false })]);
+// The same error for two visitors, and a paint time for all three: by nearest rank, p75 is 3000 ms.
+const boom = later("error", "Uncaught Error: boom", { source: "/app.js", line: 3, column: 7, stack: "Error: boom at pay (https://known.test/app.js:3:7)" });
+await send("first", [boom, later("vital", "LCP", { value: 1000, load: "a" })]);
+await send("second", [later("vital", "LCP", { value: 2000, load: "b" })]);
+await send("third", [boom, later("vital", "LCP", { value: 3000, load: "c" })]);
 
 const server = spawn("node_modules/.bin/next", ["start", "-p", String(port)], { cwd, env: settings, stdio: "inherit" });
 
@@ -106,8 +111,8 @@ try {
   await page.getByTestId("active-now").getByText("3", { exact: true }).waitFor();
 
   // Sections from later phases must not show the demo's figures.
-  await page.goto(`${base}/performance?project=${project.id}`);
-  await page.getByText("Arrives in Phase 6").waitFor();
+  await page.goto(`${base}/reports?project=${project.id}`);
+  await page.getByText("Arrives in Phase 7").waitFor();
 
   // None of the three visitors can be recognised again, and the screen says so.
   await page.goto(`${base}/audience?project=${project.id}&range=today`);
@@ -127,6 +132,17 @@ try {
     await body.nth(rows - 1).waitFor();
     return Promise.all((await body.all()).map(async (row) => (await row.locator("td").allInnerTexts()).slice(0, cells)));
   };
+  await page.goto(`${base}/performance?project=${project.id}&range=today`);
+  const slow = await table("Slowest pages", 1, 5);
+  assert.deepEqual(slow.map(([path, samples, , , rating]) => [path, samples, rating]), [["/", "3", "Needs work"]]);
+
+  await page.goto(`${base}/errors?project=${project.id}&range=today`);
+  assert.deepEqual(await table("JavaScript errors", 1, 4), [["Uncaught Error: boom", "/app.js:3", "2", "2"]]);
+  await figure("Affected sessions", "2");
+  assert.deepEqual(await table("Failed forms", 1, 2), [["contact", "1"]]);
+  await page.getByRole("button", { name: "Uncaught Error: boom" }).click();
+  await page.getByLabel("Stack trace").waitFor();
+
   const conversions = `${base}/conversions?project=${project.id}&range=today`;
   const dialog = (name) => page.getByRole("dialog", { name });
 
@@ -197,7 +213,7 @@ try {
   assert.deepEqual(await heatmap.locator("tbody tr").first().locator("th, td").allInnerTexts(), ["signup-button", "156", "120"]);
 
   assert.deepEqual(problems, []);
-  console.log("Live dashboard test passed: sign in, known figures, traffic, realtime, audience, technology, goals, funnel, forms, annotations, segments, behavior.");
+  console.log("Live dashboard test passed: sign in, known figures, traffic, realtime, audience, technology, performance, errors, goals, funnel, forms, annotations, segments, behavior.");
 } finally {
   await browser?.close();
   server.kill();

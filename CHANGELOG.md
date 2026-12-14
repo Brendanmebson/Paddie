@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Phase 6: Performance and errors
+
+Added
+
+- The tracker reports JavaScript errors and the five Core Web Vitals. 4.9 KB gzipped, against a limit of 5 KB.
+- The Performance section on real data: p75 and p95, the good, needs work and poor shares, a p75 chart and the slowest pages.
+- The Errors section on real data: errors grouped by message and place, with first seen, last seen, count, affected sessions and the latest stack, and failed form submissions.
+- `data-track-errors` and `data-track-vitals`.
+- 11 pgTAP tests with a known sample, browser tests for errors and measurements, and unit tests.
+
+Changed
+
+- Speed measurements are left out of the Realtime feed.
+
+Note
+
+- The tracker has about 60 bytes left of its budget. The next addition needs it minified, which needs a build tool.
+
 ### Phase 5: Audience and technology
 
 Added

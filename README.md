@@ -6,7 +6,7 @@
 
 Self-hosted analytics for every website and app you own. The full specification is in [PADDIE.md](PADDIE.md) and the design decisions are in [DESIGN.md](DESIGN.md).
 
-The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions, Audience, Technology and Annotations from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
+The tracker (`apps/tracker`) and its ingest function (`supabase/functions/paddie-ingest`) record traffic. The dashboard (`apps/dashboard`) signs you in and shows Overview, Realtime, Traffic, Behavior, Conversions, Audience, Technology, Performance, Errors and Annotations from that data. The other sections arrive in later phases. Without Supabase settings, or with `NEXT_PUBLIC_PADDIE_DEMO=1`, it runs on demo data with no sign-in.
 
 ## Run it
 
@@ -70,11 +70,13 @@ Then sign in and use the **+** button to add a project. It shows the snippet and
         data-api="https://<ref>.supabase.co/functions/v1/paddie-ingest"></script>
 ```
 
-The tracker sends page views, visible time on page, in-page navigation, clicks, scroll depth, form submissions, outbound links and downloads.
+The tracker sends page views, visible time on page, in-page navigation, clicks, scroll depth, form submissions, outbound links, downloads, JavaScript errors and Core Web Vitals.
 
 - Name a click with `data-track="signup-button"`. Add `data-track-ignore` to leave an element out, or `data-auto-clicks="false"` on the script to record only named ones.
 - Text is read only from buttons, links and labels, never from form fields or other content.
 - A form is reported by its `data-track`, `name` or `id`, with whether it was submitted or rejected by the browser. Nothing typed into it is read. A form your server or script turns down still counts as submitted. `data-track-ignore` or `data-track-forms="false"` turns this off.
+- Uncaught errors and unhandled rejections are reported with their file, line and a shortened stack, at most ten for a page load. Query strings are removed from addresses, and ingest removes email addresses and card and phone numbers. Errors thrown before the tracker loads are not seen. `data-track-errors="false"` turns this off.
+- LCP, INP, CLS, FCP and TTFB are measured for the page a visit loads, not for later in-page navigations. A browser that cannot measure one leaves it out. `data-track-vitals="false"` turns this off.
 - Report site searches with `paddie.track("search", { term })` to see them under Site search.
 
 It exposes `paddie.track`, `pageview`, `identify`, `optOut` and `optIn`, honours Do Not Track and Global Privacy Control, and ignores automated browsers.

@@ -43,6 +43,8 @@ export type ErrorGroup = {
   firstSeen: number;
   lastSeen: number;
   series: number[];
+  /** The latest stack trace, shortened. */
+  stack?: string;
 };
 export type VitalResult = {
   name: VitalName;
@@ -119,7 +121,8 @@ export type DataSource = {
   realtime(projectId: string): Promise<Realtime>;
   vitals(query: Query, compare: CompareMode): Promise<{ starts: number[]; granularity: Granularity; vitals: VitalResult[] }>;
   slowPages(query: Query, vital: VitalName): Promise<SlowPage[]>;
-  errors(query: Query): Promise<{ starts: number[]; granularity: Granularity; groups: ErrorGroup[] }>;
+  /** `sessions` is how many met any error, when the source knows it: groups can share a session. */
+  errors(query: Query): Promise<{ starts: number[]; granularity: Granularity; groups: ErrorGroup[]; sessions?: number }>;
   searchIndex(projectId: string): Promise<SearchIndex>;
   filterOptions(query: Query): Promise<FilterOptions>;
   admin(): Promise<Admin>;

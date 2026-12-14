@@ -29,7 +29,7 @@ export function Errors() {
     totals && [
       { label: "Errors", value: totals.reduce((a, b) => a + b, 0), kind: "count", series: completeSeries(data.starts, totals) },
       { label: "Error groups", value: data.groups.length, kind: "count" },
-      { label: "Affected sessions", value: data.groups.reduce((sum, g) => sum + g.sessions, 0), kind: "count" },
+      { label: "Affected sessions", value: data.sessions ?? data.groups.reduce((sum, g) => sum + g.sessions, 0), kind: "count" },
       { label: "Failed form submissions", value: forms?.reduce((sum, f) => sum + f.failure, 0) ?? Number.NaN, kind: "count" },
     ];
   const when = (ms: number) => formatDateTime(ms, timezone);
@@ -76,6 +76,11 @@ export function Errors() {
         {detail && (
           <div className="flex flex-col gap-3">
             <p className="rounded-md border border-border bg-surface-2 p-3 font-mono text-xs">{detail.message}</p>
+            {detail.stack && (
+              <pre aria-label="Stack trace" tabIndex={0} className="max-h-48 overflow-auto rounded-md border border-border p-3 font-mono text-xs text-text-2">
+                {detail.stack}
+              </pre>
+            )}
             <dl className="grid grid-cols-2 gap-2 text-sm">
               {[["Occurrences", detail.count], ["Affected sessions", detail.sessions], ["First seen in range", when(detail.firstSeen)], ["Last seen", when(detail.lastSeen)]].map(([label, value]) => (
                 <div key={label}>
