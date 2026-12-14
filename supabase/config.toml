@@ -421,3 +421,11 @@ verify_jwt = false
 [functions.paddie-notify]
 # Called by the database's scheduler with its own secret instead of a JWT.
 verify_jwt = false
+
+[functions.paddie-hooks]
+# Public: each delivery proves itself with its signature.
+verify_jwt = false
+
+[functions.paddie-monitor]
+# Called by the database's scheduler with its own secret instead of a JWT.
+verify_jwt = false

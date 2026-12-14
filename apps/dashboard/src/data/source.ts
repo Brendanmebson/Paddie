@@ -6,6 +6,10 @@ import type {
   CollectionName,
   Collections,
   Delivery,
+  Deployment,
+  Incident,
+  NewConnection,
+  ServiceReading,
   DimensionId,
   Funnel,
   Goal,
@@ -89,6 +93,20 @@ export type ProjectHealth = {
   lastEventAt: number | null;
   rejected24h: number;
 };
+/** One monitored address over the chosen range. `series` is the average response time per bucket. */
+export type MonitorStats = {
+  id: string;
+  checks: number;
+  upChecks: number;
+  averageMs: number | null;
+  p95Ms: number | null;
+  lastAt: number | null;
+  lastUp: boolean | null;
+  lastStatus: number | null;
+  lastError: string | null;
+  down: boolean;
+  series: number[];
+};
 export type Admin = { hours: number[]; projects: ProjectHealth[]; errors: { at: number; projectId: string; reason: string }[] };
 export type ExportData = { header: string[]; rows: Cell[][] };
 
@@ -131,6 +149,13 @@ export type DataSource = {
 
   /** The latest alerts and scheduled reports that were due, newest first. */
   deliveries(projectId: string): Promise<Delivery[]>;
+
+  uptime(query: Query): Promise<{ starts: number[]; granularity: Granularity; monitors: MonitorStats[] }>;
+  deployments(projectId: string): Promise<Deployment[]>;
+  incidents(projectId: string): Promise<Incident[]>;
+  serviceReadings(projectId: string): Promise<ServiceReading[]>;
+  /** Stores the token or webhook secret where it can be used and never read back. Returns the new id. */
+  connect(input: NewConnection): Promise<string>;
 
   list<C extends CollectionName>(collection: C, projectId: string): Promise<Collections[C][]>;
   save<C extends CollectionName>(collection: C, item: Collections[C]): Promise<void>;

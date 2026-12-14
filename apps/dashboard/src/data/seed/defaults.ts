@@ -14,7 +14,7 @@ type Items = { [C in CollectionName]: Collections[C][] };
 
 export function defaultItems(profiles: readonly Profile[], now: number): Items {
   const items: Items = {
-    goals: [], funnels: [], annotations: [], alerts: [], reports: [], dashboards: [], segments: [], members: [], keys: [], privacy: [],
+    goals: [], funnels: [], monitors: [], connections: [], annotations: [], alerts: [], reports: [], dashboards: [], segments: [], members: [], keys: [], privacy: [],
   };
   for (const profile of profiles) {
     const { id: projectId, timezone, domain } = profile.project;

@@ -3,10 +3,10 @@
 import { Bell, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { dataSource } from "@/data";
-import type { Alert, MetricId } from "@/data/types";
+import type { Alert, AlertMetric } from "@/data/types";
 import { formatDate } from "@/lib/dates";
 import { LIVE } from "@/lib/supabase/env";
-import { formatValue, METRIC_IDS, METRICS } from "@/lib/format";
+import { alertLabel, EVENT_ALERTS, formatValue, isEventMetric, METRIC_IDS, METRICS } from "@/lib/format";
 import { useDashboard } from "@/lib/state";
 import { useRecentAlerts } from "@/lib/use-alerts";
 import { newId, useCollection } from "@/lib/use-collection";
@@ -23,10 +23,15 @@ export function Alerts() {
   const deliveries = useData(LIVE && projectId ? `deliveries|${projectId}` : null, () => dataSource.deliveries(projectId), version);
   const alerts = useCollection("alerts");
   const triggered = useRecentAlerts();
-  const [draft, setDraft] = useState({ metric: "sessions" as MetricId, comparator: "below" as Alert["comparator"], threshold: "", period: "day" as NonNullable<Alert["period"]>, channel: "email" as Alert["channel"], target: "" });
+  const [draft, setDraft] = useState({ metric: "sessions" as AlertMetric, comparator: "below" as Alert["comparator"], threshold: "", period: "day" as NonNullable<Alert["period"]>, channel: "email" as Alert["channel"], target: "" });
   const [error, setError] = useState<{ threshold?: string; target?: string }>({});
-  const percent = METRICS[draft.metric].kind === "percent";
-  const shown = (a: Alert) => formatValue(a.threshold, METRICS[a.metric].kind, currency);
+  // Deploys and outages are reported as they happen, so there is nothing to compare or add up.
+  const event = isEventMetric(draft.metric);
+  const percent = !isEventMetric(draft.metric) && METRICS[draft.metric].kind === "percent";
+  const condition = ({ metric, comparator, threshold, period }: Alert) =>
+    isEventMetric(metric)
+      ? alertLabel(metric)
+      : `${METRICS[metric].label} ${comparator} ${formatValue(threshold, METRICS[metric].kind, currency)}, over ${period === "hour" ? "an hour" : "24 hours"}`;
 
   return (
     <>
@@ -56,7 +61,7 @@ export function Alerts() {
             </EmptyState>
           }
           columns={[
-            { header: "Condition", value: (r) => `${METRICS[r.metric].label} ${r.comparator} ${shown(r)}, over ${r.period === "hour" ? "an hour" : "24 hours"}` },
+            { header: "Condition", value: condition },
             ...(projectId === "all" ? [{ header: "Project", value: (r: Alert) => projects?.find((p) => p.id === r.projectId)?.name ?? r.projectId }] : []),
             { header: "Delivery", value: (r) => r.channel, cell: (r) => <Badge>{r.channel}</Badge> },
             { header: "Target", value: (r) => r.target },
@@ -67,7 +72,7 @@ export function Alerts() {
               actions: true,
               value: () => "",
               cell: (r) => (
-                <Button variant="ghost" size="icon" className="size-6" aria-label={`Delete alert on ${METRICS[r.metric].label}`} onClick={() => void alerts.remove(r.id)}>
+                <Button variant="ghost" size="icon" className="size-6" aria-label={`Delete alert on ${alertLabel(r.metric)}`} onClick={() => void alerts.remove(r.id)}>
                   <Icon icon={Trash2} />
                 </Button>
               ),
@@ -90,7 +95,15 @@ export function Alerts() {
             }
             columns={[
               { header: "Due", value: (d) => d.at, cell: (d) => formatDate(d.at, timezone) },
-              { header: "What", value: (d) => (d.kind === "report" ? `Report: ${d.payload.report}` : `Alert: ${METRICS[d.payload.metric!].label}`) },
+              {
+                header: "What",
+                value: (d) => {
+                  if (d.kind === "report") return `Report: ${d.payload.report}`;
+                  if (d.kind === "deploy") return "Alert: Failed deploy";
+                  if (d.kind === "uptime") return `Alert: Site ${d.payload.state === "down" ? "down" : "recovered"}`;
+                  return `Alert: ${METRICS[d.payload.metric!].label}`;
+                },
+              },
               { header: "Delivery", value: (d) => d.channel, cell: (d) => <Badge>{d.channel}</Badge> },
               { header: "Status", value: (d) => (d.sent ? "Sent" : (d.error ?? "Waiting")) },
             ]}
@@ -106,42 +119,50 @@ export function Alerts() {
               e.preventDefault();
               const next: typeof error = {};
               const threshold = Number(draft.threshold);
-              if (draft.threshold === "" || !Number.isFinite(threshold) || threshold < 0) next.threshold = "Enter a number of 0 or more.";
+              if (!event && (draft.threshold === "" || !Number.isFinite(threshold) || threshold < 0)) next.threshold = "Enter a number of 0 or more.";
               if (draft.channel === "email" ? !isEmail(draft.target) : !isWebhook(draft.target)) next.target = draft.channel === "email" ? "Enter an email address." : "Enter an https URL.";
               setError(next);
               if (Object.keys(next).length) return;
-              void alerts.save({ id: newId(), projectId, metric: draft.metric, comparator: draft.comparator, threshold: percent ? threshold / 100 : threshold, period: draft.period, channel: draft.channel, target: draft.target, enabled: true });
+              const rule = event
+                ? { comparator: "above" as const, threshold: 0, period: "day" as const }
+                : { comparator: draft.comparator, threshold: percent ? threshold / 100 : threshold, period: draft.period };
+              void alerts.save({ id: newId(), projectId, metric: draft.metric, ...rule, channel: draft.channel, target: draft.target, enabled: true });
               setDraft({ ...draft, threshold: "", target: "" });
             }}
           >
             <Field label="Metric">
               {(p) => (
-                <Select {...p} value={draft.metric} onChange={(e) => setDraft({ ...draft, metric: e.target.value as MetricId })}>
+                <Select {...p} value={draft.metric} onChange={(e) => setDraft({ ...draft, metric: e.target.value as AlertMetric })}>
                   {METRIC_IDS.map((m) => (
                     <option key={m} value={m}>{METRICS[m].label}</option>
                   ))}
+                  {LIVE && Object.entries(EVENT_ALERTS).map(([m, label]) => <option key={m} value={m}>{label}</option>)}
                 </Select>
               )}
             </Field>
-            <Field label="When it is">
-              {(p) => (
-                <Select {...p} value={draft.comparator} onChange={(e) => setDraft({ ...draft, comparator: e.target.value as Alert["comparator"] })}>
-                  <option value="below">Below</option>
-                  <option value="above">Above</option>
-                </Select>
-              )}
-            </Field>
-            <Field label={percent ? "Threshold (%)" : "Threshold"} error={error.threshold}>
-              {(p) => <Input {...p} type="number" min={0} value={draft.threshold} onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />}
-            </Field>
-            <Field label="Over the last">
-              {(p) => (
-                <Select {...p} value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value as "hour" | "day" })}>
-                  <option value="day">24 hours</option>
-                  <option value="hour">Hour</option>
-                </Select>
-              )}
-            </Field>
+            {!event && (
+              <>
+                <Field label="When it is">
+                  {(p) => (
+                    <Select {...p} value={draft.comparator} onChange={(e) => setDraft({ ...draft, comparator: e.target.value as Alert["comparator"] })}>
+                      <option value="below">Below</option>
+                      <option value="above">Above</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field label={percent ? "Threshold (%)" : "Threshold"} error={error.threshold}>
+                  {(p) => <Input {...p} type="number" min={0} value={draft.threshold} onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />}
+                </Field>
+                <Field label="Over the last">
+                  {(p) => (
+                    <Select {...p} value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value as "hour" | "day" })}>
+                      <option value="day">24 hours</option>
+                      <option value="hour">Hour</option>
+                    </Select>
+                  )}
+                </Field>
+              </>
+            )}
             <Field label="Deliver by">
               {(p) => (
                 <Select {...p} value={draft.channel} onChange={(e) => setDraft({ ...draft, channel: e.target.value as Alert["channel"] })}>

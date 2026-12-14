@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Phase 8: Connections and monitoring
+
+Added
+
+- A Monitoring section: uptime checks with response times and incidents, deployment history, connected services.
+- Signed deploy webhooks from GitHub, Vercel and Netlify, with annotations on the charts.
+- A read-only Supabase connection: database size, open connections and service health.
+- Alert rules for a failed deploy and for a site going down or coming back.
+- The `paddie-hooks` and `paddie-monitor` functions. Secrets are stored in Supabase Vault.
+
 ### Phase 7: Reports, alerts and dashboards
 
 Added

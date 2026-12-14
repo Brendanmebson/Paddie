@@ -2,6 +2,7 @@
 // Needs a local Supabase (`supabase start`). It creates a throwaway user and project, so never aim it at a hosted one.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { chromium } from "@playwright/test";
@@ -40,7 +41,9 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 const run = Date.now();
-const user = await call("/auth/v1/admin/users", { email: `live-${run}@example.test`, email_confirm: true });
+const email = `live-${run}@example.test`;
+const password = `pw-${run}-${Math.random().toString(36).slice(2)}`;
+const user = await call("/auth/v1/admin/users", { email, password, email_confirm: true });
 const [project] = await call("/rest/v1/projects", { owner_id: user.id, name: "Live test", slug: `live-${run}`, primary_domain: "127.0.0.1", allowed_origins: [origin] });
 const [created] = await call("/rest/v1/project_keys", { project_id: project.id });
 writeKey = created.write_key;
@@ -114,7 +117,49 @@ try {
   }
   assert.equal((await outcome()).error, "Email is not set up yet.");
 
-  console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected, alert raised and handled.`);
+  // Phase 8. The owner connects GitHub, which stores the secret in the vault.
+  const signedIn = await fetch(`${api}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: env.ANON_KEY, "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const { access_token: token } = await signedIn.json();
+  const secret = `hook-${run}`;
+  const connected = await fetch(`${api}/rest/v1/rpc/connect`, {
+    method: "POST",
+    headers: { apikey: env.ANON_KEY, authorization: `Bearer ${token}`, "content-type": "application/json", "content-profile": "paddie" },
+    body: JSON.stringify({ p_project: project.id, p_provider: "github", p_name: "Repository", p_external: "", p_secret: secret }),
+  });
+  assert.ok(connected.ok, `connect: ${connected.status} ${await connected.clone().text()}`);
+  const connection = await connected.json();
+  for (const metric of ["deployFailed", "monitorDown"]) {
+    await call("/rest/v1/alerts", { project_id: project.id, metric, comparator: "above", threshold: 0, channel: "email", target: "me@example.test" });
+  }
+
+  const deliver = (state, id, signature) => {
+    const body = JSON.stringify({ deployment_status: { state, environment: "Production" }, deployment: { id, sha: "0123456789abcdef", ref: "main" } });
+    return fetch(`${api}/functions/v1/paddie-hooks?c=${connection}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-github-event": "deployment_status", "x-hub-signature-256": signature ?? `sha256=${createHmac("sha256", secret).update(body).digest("hex")}` },
+      body,
+    });
+  };
+  assert.equal((await deliver("success", 1, "sha256=wrong")).status, 401, "an unsigned delivery must be rejected");
+  assert.equal((await rows("deployments?select=id")).length, 0);
+  assert.equal((await deliver("success", 1)).status, 204);
+  assert.deepEqual(await rows("annotations?select=text,tag"), [{ text: "Deployed main (0123456)", tag: "deploy" }]);
+  assert.equal((await deliver("failure", 2)).status, 204);
+  assert.equal((await rows("notifications?select=id&kind=eq.deploy")).length, 1, "a failed build raises an alert");
+
+  // A host that does not exist: down after two checks a minute apart, run by the same minute job.
+  await call("/rest/v1/monitors", { project_id: project.id, url: "https://down.paddie.invalid/", interval_seconds: 60 });
+  const uptimeAlert = async () => (await rows("notifications?select=payload&kind=eq.uptime"))[0];
+  await until(uptimeAlert, 5 * 60_000, "site reported down within 5 minutes");
+  assert.equal((await uptimeAlert()).payload.state, "down");
+  assert.ok((await rows("uptime_checks?select=id")).length >= 2, "two failed checks come first");
+  assert.equal((await rows("incidents?select=id&ended_at=is.null")).length, 1);
+
+  console.log(`Live test passed: page view stored, ${ms} ms visible time, foreign origin rejected, alert raised and handled, signed deploy recorded, unsigned one rejected, failed build and dead site alerted.`);
 } finally {
   await browser.close();
   server.close();

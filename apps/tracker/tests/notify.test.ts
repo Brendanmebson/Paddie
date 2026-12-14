@@ -1,5 +1,6 @@
 import { describe as group, expect, it } from "vitest";
-import { createHandler, describe, unsafeWebhook, type Deps, type Notification } from "../../../supabase/functions/paddie-notify/handler.ts";
+import { unsafeAddress } from "../../../supabase/functions/_shared/net.ts";
+import { createHandler, describe, type Deps, type Notification } from "../../../supabase/functions/paddie-notify/handler.ts";
 
 const alert: Notification = {
   id: "n1",
@@ -39,6 +40,16 @@ group("notify", () => {
     expect(describe(report).text).toBe("Shop, Countries, 2026-03-08\n\nGhana: Sessions 1, Average time 1m 15s");
   });
 
+  it("says which deploy failed, and when a site goes and comes back", () => {
+    expect(describe({ type: "deploy", project: "Shop", branch: "main", commit: "abc1234", environment: "Production" }).text).toBe(
+      "Shop\nThe deploy of main at abc1234 (Production) failed.",
+    );
+    expect(describe({ type: "uptime", project: "Shop", url: "https://shop.test/", state: "recovered", minutes: 7 })).toEqual({
+      subject: "Shop: site recovered",
+      text: "Shop\nhttps://shop.test/ is back after 7 min.",
+    });
+  });
+
   it("delivers nothing without the secret", async () => {
     const t = run([alert]);
     expect((await t.call("wrong")).status).toBe(403);
@@ -64,10 +75,10 @@ group("notify", () => {
   it("refuses addresses that lead inside", async () => {
     const resolve = async () => ["10.0.0.5"];
     for (const target of ["http://hooks.example.com", "https://localhost/x", "https://127.0.0.1/x", "https://[::1]/x", "https://db.internal/x", "https://a:b@hooks.example.com"]) {
-      expect(await unsafeWebhook(target, async () => null), target).not.toBeNull();
+      expect(await unsafeAddress(target, async () => null), target).not.toBeNull();
     }
-    expect(await unsafeWebhook("https://sneaky.example.com", resolve)).toBe("That host points to a private address.");
-    expect(await unsafeWebhook("https://hooks.example.com", async () => ["93.184.216.34"])).toBeNull();
+    expect(await unsafeAddress("https://sneaky.example.com", resolve)).toBe("That host points to a private address.");
+    expect(await unsafeAddress("https://hooks.example.com", async () => ["93.184.216.34"])).toBeNull();
   });
 
   it("hands email over when it is set up, and says so when it is not", async () => {

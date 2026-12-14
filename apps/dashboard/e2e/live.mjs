@@ -284,8 +284,73 @@ try {
   const heatmap = page.getByRole("region", { name: "Click heatmap data" });
   assert.deepEqual(await heatmap.locator("tbody tr").first().locator("th, td").allInnerTexts(), ["signup-button", "156", "120"]);
 
+  // Monitoring: a site to check, a repository that deploys, and a service to read.
+  const monitoring = `${base}/monitoring?project=${project.id}&range=today`;
+  await page.goto(monitoring);
+  await page.getByLabel("Address to check").fill("https://down.paddie.invalid/");
+  await page.getByRole("button", { name: "Add monitor" }).click();
+  await page.getByRole("cell", { name: "https://down.paddie.invalid/", exact: true }).waitFor();
+
+  const addConnection = async (fill) => {
+    await page.getByRole("button", { name: "Add connection" }).click();
+    const form = dialog("Add connection");
+    await fill(form);
+    await form.getByRole("button", { name: "Save connection" }).click();
+    await form.getByText("Saved.").waitFor();
+    return form;
+  };
+  const github = await addConnection((form) => form.getByLabel("Name", { exact: true }).fill("Repository"));
+  const hook = await github.getByLabel("Webhook URL").inputValue();
+  assert.match(hook, /\/functions\/v1\/paddie-hooks\?c=[0-9a-f-]{36}$/);
+  assert.match(await github.getByLabel("Secret (shown only now)").inputValue(), /^[0-9a-f]{48}$/);
+  await github.getByRole("button", { name: "Done" }).click();
+
+  // What the functions would record: a deploy, and two failed checks of the site.
+  const [monitor] = await (await fetch(`${api}/rest/v1/monitors?select=id&project_id=eq.${project.id}`, { headers: { apikey: secret, authorization: `Bearer ${secret}`, "accept-profile": "paddie" } })).json();
+  const record = async (name, body) => {
+    const response = await fetch(`${api}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: { apikey: secret, authorization: `Bearer ${secret}`, "content-type": "application/json", "content-profile": "paddie" },
+      body: JSON.stringify(body),
+    });
+    assert.ok(response.ok, `${name}: ${response.status} ${await response.clone().text()}`);
+  };
+  await record("record_deployment", { p_connection: new URL(hook).searchParams.get("c"), p_deployment: { id: "1", status: "failed", environment: "Production", branch: "main", commit: "0123456789" } });
+  for (let i = 0; i < 2; i++) await record("record_check", { p_monitor: monitor.id, p_up: false, p_error: "Could not connect." });
+
+  await page.goto(monitoring);
+  await page.getByRole("region", { name: "Uptime", exact: true }).getByText("Down", { exact: true }).waitFor();
+  await page.getByRole("region", { name: "Incidents", exact: true }).getByText("Ongoing").waitFor();
+  await page.getByRole("cell", { name: "main at 0123456", exact: true }).waitFor();
+  await page.goto(`${base}/annotations?project=${project.id}`);
+  await page.getByRole("cell", { name: "Deploy failed: main (0123456)", exact: true }).waitFor();
+
+  await page.goto(monitoring);
+  const service = await addConnection(async (form) => {
+    await form.getByLabel("Provider").selectOption("supabase");
+    await form.getByLabel("Name", { exact: true }).fill("Database");
+    await form.getByLabel("Project ref").fill("abcdefghijklmnopqrst");
+    await form.getByLabel("Access token").fill("not-a-real-token");
+  });
+  await service.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("region", { name: "Services", exact: true }).getByRole("listitem", { name: "Database" }).waitFor();
+
+  for (const name of ["Delete connection Database", "Delete connection Repository", "Delete monitor https://down.paddie.invalid/"]) {
+    await page.getByRole("button", { name }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  await page.getByText("Nothing is monitored").waitFor();
+  await page.getByText("No connections").waitFor();
+
+  await page.goto(alerts);
+  await page.getByLabel("Metric").selectOption("deployFailed");
+  await page.getByLabel("Email address").fill("me@example.test");
+  await page.getByRole("button", { name: "Add alert" }).click();
+  await page.getByRole("cell", { name: "Failed deploy", exact: true }).waitFor();
+
   assert.deepEqual(problems, []);
-  console.log("Live dashboard test passed: sign in, known figures, traffic, realtime, audience, technology, performance, errors, goals, funnel, forms, annotations, segments, behavior.");
+  console.log("Live dashboard test passed: monitoring, sign in, known figures, traffic, realtime, audience, technology, performance, errors, goals, funnel, forms, annotations, segments, behavior.");
 } finally {
   await browser?.close();
   server.kill();

@@ -65,6 +65,24 @@ supabase secrets set PADDIE_MAIL_URL=https://<mailco>/api/system/send PADDIE_MAI
 
 Until then, anything due by email is recorded under Alerts > Deliveries as not set up.
 
+## Monitoring
+
+The Monitoring section holds uptime checks, deploys and connected services. It needs real data.
+
+- **Uptime.** Add a public `http` or `https` address. It is checked as often as every minute, counts as down after two failed checks in a row, and as back at the first good one. Addresses that lead into private networks are refused, after redirects too.
+- **Deploys.** Add a GitHub, Vercel or Netlify connection; the form says where to paste its webhook URL and secret. Unsigned deliveries are rejected. Finished production deploys become annotations. Vercel account webhooks need a Pro or Enterprise plan, so on Hobby connect GitHub.
+- **Services.** A Supabase connection takes a project ref and an access token, and reads database size, open connections and service health every 15 minutes. Use a scoped token with the Database read and Project Settings read permissions where you can: a classic token has full access to the account.
+- **Alerts.** "Failed deploy" and "Site down or back up" are alert rules like any other, delivered by webhook or email.
+
+Tokens and secrets are kept in Supabase Vault. The dashboard can store one and cannot read it back.
+
+It needs two more functions, deployed without JWT checks because each proves its callers itself:
+
+```sh
+supabase functions deploy paddie-hooks --no-verify-jwt --use-api --project-ref <ref>
+supabase functions deploy paddie-monitor --no-verify-jwt --use-api --project-ref <ref>
+```
+
 ## Collecting data
 
 1. Apply the database changes (`pnpm db:apply`, below) and add `paddie` under Project Settings > Data API > Exposed schemas.

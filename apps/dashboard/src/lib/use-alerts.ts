@@ -4,7 +4,7 @@ import { dataSource } from "@/data";
 import type { Delivery } from "@/data/types";
 import { LIVE } from "@/lib/supabase/env";
 import { DAY, formatDate, startOfDay } from "./dates";
-import { formatValue, METRICS } from "./format";
+import { formatValue, isEventMetric, METRICS } from "./format";
 import { useDashboard } from "./state";
 import { useData } from "./use-data";
 
@@ -24,11 +24,13 @@ export function useRecentAlerts(): TriggeredAlert[] | undefined {
         return `${METRICS[metric].label} was ${show(value)}, ${comparator} ${show(threshold)}`;
       };
       if (LIVE) {
-        const raised = (await dataSource.deliveries(projectId)).filter((d) => d.kind === "alert").slice(0, 5);
-        return raised.map(({ id, at, payload: p }: Delivery) => ({
-          id,
-          text: `${formatDate(at, timezone)}: ${line(p.metric!, p.value!, p.comparator!, p.threshold!)}`,
-        }));
+        const raised = (await dataSource.deliveries(projectId)).filter((d) => d.kind !== "report").slice(0, 5);
+        const said = ({ kind, payload: p }: Delivery) => {
+          if (kind === "deploy") return `Deploy failed: ${p.branch || "a build"}${p.commit ? ` at ${p.commit}` : ""}`;
+          if (kind === "uptime") return p.state === "down" ? `${p.url} went down` : `${p.url} came back after ${p.minutes} min`;
+          return line(p.metric!, p.value!, p.comparator!, p.threshold!);
+        };
+        return raised.map((d) => ({ id: d.id, text: `${formatDate(d.at, timezone)}: ${said(d)}` }));
       }
       const to = startOfDay(Date.now(), timezone);
       const [rules, summary] = await Promise.all([
@@ -37,9 +39,12 @@ export function useRecentAlerts(): TriggeredAlert[] | undefined {
       ]);
       // A project with no traffic has no data yet, not a drop in traffic.
       if (projectId === "all" || summary.totals.sessions === 0) return [];
-      return rules
-        .filter((r) => r.enabled && (r.comparator === "above" ? summary.totals[r.metric] > r.threshold : summary.totals[r.metric] < r.threshold))
-        .map((r) => ({ id: r.id, text: line(r.metric, summary.totals[r.metric], r.comparator, r.threshold) }));
+      return rules.flatMap(({ id, enabled, metric, comparator, threshold }) => {
+        if (!enabled || isEventMetric(metric)) return [];
+        const value = summary.totals[metric];
+        const crossed = comparator === "above" ? value > threshold : value < threshold;
+        return crossed ? [{ id, text: line(metric, value, comparator, threshold) }] : [];
+      });
     },
     version,
   );

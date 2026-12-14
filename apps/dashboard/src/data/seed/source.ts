@@ -542,6 +542,12 @@ export const seedSource: DataSource = {
 
   // Nothing is ever sent from the demo.
   deliveries: () => respond(() => []),
+  // There is nothing to monitor or connect to in the demo.
+  uptime: () => respond(() => ({ starts: [], granularity: "day" as const, monitors: [] })),
+  deployments: () => respond(() => []),
+  incidents: () => respond(() => []),
+  serviceReadings: () => respond(() => []),
+  connect: () => Promise.reject(new Error("Connections work with real data.")),
   list: (collection, projectId) => respond(() => items(collection, projectId)),
 
   save: (collection, item) =>

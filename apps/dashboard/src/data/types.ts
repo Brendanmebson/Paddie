@@ -77,7 +77,7 @@ export type Annotation = { id: string; projectId: string; date: string; text: st
 export type Alert = {
   id: string;
   projectId: string;
-  metric: MetricId;
+  metric: AlertMetric;
   comparator: "above" | "below";
   threshold: number;
   channel: Channels;
@@ -87,6 +87,9 @@ export type Alert = {
   period?: "hour" | "day";
 };
 export type Channels = "email" | "webhook";
+/** Alerts for something that happens, rather than a figure crossing a line. */
+export type EventMetric = "deployFailed" | "monitorDown";
+export type AlertMetric = MetricId | EventMetric;
 export type Schedule = { every: "day" | "week" | "month"; hour: number; channel: Channels; target: string };
 export type ReportConfig = {
   dimension: DimensionId;
@@ -99,13 +102,16 @@ export type SavedReport = { id: string; projectId: string; name: string; created
 export type Delivery = {
   id: string;
   projectId: string;
-  kind: "alert" | "report";
+  kind: "alert" | "report" | "deploy" | "uptime";
   channel: Channels;
   at: number;
   sent: boolean;
   /** Why the last attempt failed. */
   error: string | null;
-  payload: { metric?: MetricId; comparator?: "above" | "below"; threshold?: number; value?: number; period?: "hour" | "day"; report?: string };
+  payload: {
+    metric?: MetricId; comparator?: "above" | "below"; threshold?: number; value?: number; period?: "hour" | "day"; report?: string;
+    environment?: string; branch?: string; commit?: string; url?: string; state?: "down" | "recovered"; error?: string; minutes?: number;
+  };
 };
 export type WidgetKind = "metric" | "trend" | "pages" | "sources" | "goals";
 export type Widget = { id: string; kind: WidgetKind; metric: MetricId; width: 1 | 2 };
@@ -115,7 +121,44 @@ export type Member = { id: string; projectId: string; email: string; role: Role 
 export type WriteKey = { id: string; projectId: string; key: string; createdAt: number; revokedAt: number | null };
 export type PrivacySettings = { id: string; projectId: string; respectDnt: boolean; consentMode: boolean; returningUsers: boolean };
 
+export type Provider = "github" | "vercel" | "netlify" | "supabase";
+export type Connection = {
+  id: string;
+  projectId: string;
+  provider: Provider;
+  name: string;
+  /** The project ref, for Supabase. */
+  externalId: string | null;
+  status: "waiting" | "ok" | "error";
+  error: string | null;
+  lastSyncedAt: number | null;
+};
+export type NewConnection = { id: string; projectId: string; provider: Provider; name: string; externalId: string; secret: string };
+export type Monitor = {
+  id: string;
+  projectId: string;
+  url: string;
+  method: "GET" | "HEAD";
+  expectedStatus: number;
+  intervalSeconds: number;
+  timeoutMs: number;
+  enabled: boolean;
+};
+export type Deployment = {
+  id: string;
+  status: "building" | "succeeded" | "failed" | "cancelled";
+  environment: string | null;
+  commit: string | null;
+  branch: string | null;
+  url: string | null;
+  at: number;
+};
+export type Incident = { id: string; monitorId: string; startedAt: number; endedAt: number | null; error: string | null };
+export type ServiceReading = { connectionId: string; metric: string; value: number; unit: "bytes" | "count" | "health"; at: number };
+
 export type Collections = {
+  monitors: Monitor;
+  connections: Connection;
   goals: Goal;
   funnels: Funnel;
   annotations: Annotation;

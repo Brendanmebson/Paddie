@@ -1,4 +1,4 @@
-import type { MetricId } from "@/data/types";
+import type { MetricId, AlertMetric, EventMetric } from "@/data/types";
 
 export type ValueKind = "count" | "percent" | "duration" | "money" | "decimal" | "ms" | "cls";
 
@@ -105,3 +105,7 @@ export const METRICS: Record<MetricId, { label: string; kind: ValueKind; higherI
 };
 
 export const METRIC_IDS = Object.keys(METRICS) as MetricId[];
+
+export const EVENT_ALERTS = { deployFailed: "Failed deploy", monitorDown: "Site down or back up" } as const;
+export const isEventMetric = (metric: AlertMetric): metric is EventMetric => metric in EVENT_ALERTS;
+export const alertLabel = (metric: AlertMetric) => (isEventMetric(metric) ? EVENT_ALERTS[metric] : METRICS[metric].label);

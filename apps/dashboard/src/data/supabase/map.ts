@@ -2,7 +2,7 @@
 import { VITALS, type VitalName } from "@paddie/shared";
 import type { PageStats, Totals } from "@/lib/aggregate";
 import type { Audience, CountRow, ErrorGroup, EventRow, FormRow, GoalResult, PathGraph, Realtime, Retention, VitalResult } from "../source";
-import type { Annotation, Funnel, Goal, Project, Segment, Alert, Dashboard, Delivery, SavedReport } from "../types";
+import type { Annotation, Funnel, Goal, Project, Segment, Alert, Connection, Dashboard, Delivery, Monitor, SavedReport } from "../types";
 
 export type ReportRow = {
   bucket: number;
@@ -211,14 +211,17 @@ export type Saved = {
   alerts: Alert;
   reports: SavedReport;
   dashboards: Dashboard;
+  monitors: Monitor;
+  connections: Connection;
 };
 
 export const isSaved = (collection: string): collection is keyof Saved =>
-  ["goals", "funnels", "annotations", "segments", "alerts", "reports", "dashboards"].includes(collection);
+  ["goals", "funnels", "annotations", "segments", "alerts", "reports", "dashboards", "monitors", "connections"].includes(collection);
 
 /** What each list is sorted by. */
 export const ORDER: Record<keyof Saved, string> = {
   goals: "name", funnels: "name", annotations: "date", segments: "name", alerts: "metric", reports: "name", dashboards: "name",
+  monitors: "url", connections: "created_at",
 };
 
 type Row = Record<string, unknown> & { project_id: string };
@@ -234,6 +237,10 @@ export function toRow<C extends keyof Saved>(collection: C, item: Saved[C]): Row
   if (collection === "dashboards") {
     const { projectId, isDefault, ...rest } = item as Dashboard;
     return { ...rest, project_id: projectId, is_default: isDefault };
+  }
+  if (collection === "monitors") {
+    const { projectId, expectedStatus, intervalSeconds, timeoutMs, ...rest } = item as Monitor;
+    return { ...rest, project_id: projectId, expected_status: expectedStatus, interval_seconds: intervalSeconds, timeout_ms: timeoutMs };
   }
   const { projectId, ...rest } = item;
   return { ...rest, project_id: projectId };
@@ -254,6 +261,15 @@ export function fromRow<C extends keyof Saved>(collection: C, { project_id, ...r
       id: row.id, projectId: project_id, name: row.name, config: row.config, createdAt: Date.parse(row.created_at!),
       ...(row.send_every && { schedule: { every: row.send_every, hour: row.send_hour, channel: row.channel, target: row.target } }),
     };
+  }
+  if (collection === "monitors") {
+    const { expected_status, interval_seconds, timeout_ms, ...others } = item;
+    item = { ...others, expectedStatus: expected_status, intervalSeconds: interval_seconds, timeoutMs: timeout_ms };
+  }
+  if (collection === "connections") {
+    const { external_id, last_synced_at, ...others } = item;
+    delete others.created_at;
+    item = { ...others, externalId: external_id, lastSyncedAt: last_synced_at ? Date.parse(last_synced_at as string) : null };
   }
   return item as unknown as Saved[C];
 }

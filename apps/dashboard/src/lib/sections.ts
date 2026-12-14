@@ -6,6 +6,7 @@ import {
   FileText,
   Flag,
   Gauge,
+  HeartPulse,
   LayoutDashboard,
   LayoutGrid,
   MonitorSmartphone,
@@ -78,6 +79,7 @@ export const GROUPS: { label: string; sections: Section[] }[] = [
     sections: [
       { slug: "performance", hue: 3, label: "Performance", icon: Gauge, filters: true, anchors: [["vitals", "Core Web Vitals"], ["slow", "Slowest pages"]] },
       { slug: "errors", hue: 5, label: "Errors", icon: Bug, filters: true, anchors: [["js", "JavaScript errors"], ["failed-forms", "Failed forms"]] },
+      { slug: "monitoring", hue: 6, label: "Monitoring", icon: HeartPulse, anchors: [["uptime", "Uptime"], ["deployments", "Deployments"], ["services", "Services"], ["connections", "Connections"]] },
     ],
   },
   {

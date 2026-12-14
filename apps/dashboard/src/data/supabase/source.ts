@@ -1,8 +1,8 @@
 import { VITAL_THRESHOLDS, VITALS } from "@paddie/shared";
 import { bucketStarts, cohortWeeks, comparisonRange, DAY, granularityFor, type CompareMode, type Range } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/browser";
-import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Journey, Realtime, SlowPage } from "../source";
-import type { Collections, DimensionId, Filters, Project, Query, WriteKey } from "../types";
+import type { BreakdownRow, ClickPoint, CountRow, DataSource, EventRow, FormRow, Journey, MonitorStats, Realtime, SlowPage } from "../source";
+import type { Collections, Deployment, DimensionId, ServiceReading, Filters, Project, Query, WriteKey } from "../types";
 import {
   fromRow,
   toErrorGroups,
@@ -333,6 +333,45 @@ export const supabaseSource: DataSource = {
     const event = [...new Set([...events.filter((e) => e.kind === "custom").map((e) => e.name), ...clicked.slice(0, 50).map((c) => c.name)])].sort();
     return { country: country!, device: device!, browser: browser!, channel: channel!, campaign: campaign!, path: path!, event, plan: [] };
   },
+
+  uptime: async (q) => {
+    const projects = await covered(q.projectId);
+    const granularity = granularityFor(q);
+    const starts = bucketStarts(q, granularity, zoneOf(projects, q.projectId));
+    if (!starts.length) return { starts, granularity, monitors: [] };
+    const rows = await supabase().rpc("uptime", { p_project: q.projectId, p_starts: starts.map(iso), p_to: iso(q.to) });
+    const monitors = unwrap<(Omit<MonitorStats, "series"> & { series: (number | null)[] })[]>(rows);
+    return { starts, granularity, monitors: monitors.map((m) => ({ ...m, series: m.series.map((v) => v ?? Number.NaN) })) };
+  },
+
+  deployments: async (projectId) => {
+    type Row = { id: string; status: Deployment["status"]; environment: string | null; commit_sha: string | null; branch: string | null; url: string | null; started_at: string };
+    const rows = unwrap<Row[]>(await supabase().from("deployments").select("*").eq("project_id", projectId).order("started_at", { ascending: false }).limit(50));
+    return rows.map((r) => ({ id: r.id, status: r.status, environment: r.environment, commit: r.commit_sha, branch: r.branch, url: r.url, at: Date.parse(r.started_at) }));
+  },
+
+  incidents: async (projectId) => {
+    type Row = { id: string; monitor_id: string; started_at: string; ended_at: string | null; error: string | null };
+    const rows = unwrap<Row[]>(await supabase().from("incidents").select("*").eq("project_id", projectId).order("started_at", { ascending: false }).limit(50));
+    return rows.map((r) => ({ id: r.id, monitorId: r.monitor_id, startedAt: Date.parse(r.started_at), endedAt: r.ended_at ? Date.parse(r.ended_at) : null, error: r.error }));
+  },
+
+  serviceReadings: async (projectId) => {
+    type Row = { connection_id: string; metric: string; value: number | string; unit: ServiceReading["unit"]; recorded_at: string };
+    const rows = unwrap<Row[]>(await supabase().from("service_metrics").select("*").eq("project_id", projectId).order("recorded_at", { ascending: false }).limit(200));
+    // Newest first, so the first of each figure is the current one.
+    const latest = new Map<string, ServiceReading>();
+    for (const r of rows) {
+      const key = `${r.connection_id}|${r.metric}`;
+      if (!latest.has(key)) latest.set(key, { connectionId: r.connection_id, metric: r.metric, value: Number(r.value), unit: r.unit, at: Date.parse(r.recorded_at) });
+    }
+    return [...latest.values()];
+  },
+
+  connect: async ({ id, projectId, provider, name, externalId, secret }) =>
+    unwrap<string>(
+      await supabase().rpc("connect", { p_id: id, p_project: projectId, p_provider: provider, p_name: name, p_external: externalId, p_secret: secret }),
+    ),
 
   deliveries: async (projectId) => {
     const query = supabase().from("notifications").select("*").order("created_at", { ascending: false }).limit(30);

@@ -1,8 +1,9 @@
 // Delivers the alerts and reports the database has queued. Kept free of Deno so it can be tested.
+import { unsafeAddress, type Resolve } from "../_shared/net.ts";
 
 export type Notification = {
   id: string;
-  kind: "alert" | "report";
+  kind: "alert" | "report" | "deploy" | "uptime";
   channel: "email" | "webhook";
   target: string;
   payload: Record<string, unknown>;
@@ -12,8 +13,7 @@ export type Deps = {
   claim: (secret: string) => Promise<Notification[] | "denied">;
   finish: (id: string, error: string | null, final: boolean) => Promise<void>;
   fetch: typeof fetch;
-  /** The IP addresses a host name points to, or null when that cannot be looked up here. */
-  resolve: (host: string) => Promise<string[] | null>;
+  resolve: Resolve;
   /** Where email is handed over, when that is set up. */
   email?: { url: string; secret: string };
 };
@@ -40,34 +40,21 @@ export function describe(payload: Record<string, unknown>): { subject: string; t
     const line = `${label(metric)} in the last ${window} was ${formatMetric(metric, payload.value)}, ${payload.comparator} your limit of ${formatMetric(metric, payload.threshold)}.`;
     return { subject: `${payload.project}: ${label(metric)} is ${payload.comparator} ${formatMetric(metric, payload.threshold)}`, text: `${payload.project}\n${line}` };
   }
+  if (payload.type === "deploy") {
+    const what = [payload.branch, payload.commit].filter(Boolean).join(" at ") || "a build";
+    const where = payload.environment ? ` (${payload.environment})` : "";
+    return { subject: `${payload.project}: deploy failed`, text: `${payload.project}\nThe deploy of ${what}${where} failed.${payload.url ? `\n${payload.url}` : ""}` };
+  }
+  if (payload.type === "uptime") {
+    const down = payload.state === "down";
+    const line = down ? `${payload.url} is down: ${payload.error ?? "no answer"}.` : `${payload.url} is back after ${payload.minutes} min.`;
+    return { subject: `${payload.project}: site ${down ? "down" : "recovered"}`, text: `${payload.project}\n${line}` };
+  }
   const columns = (payload.columns ?? []) as string[];
   const rows = (payload.rows ?? []) as { key: string; values: unknown[] }[];
   const range = payload.from === payload.to ? String(payload.from) : `${payload.from} to ${payload.to}`;
   const lines = rows.map((r) => `${r.key}: ${columns.map((c, i) => `${label(c)} ${formatMetric(c, r.values[i])}`).join(", ")}`);
   return { subject: `${payload.project}: ${payload.report} (${range})`, text: `${payload.project}, ${payload.report}, ${range}\n\n${lines.join("\n") || "No visits in this period."}` };
-}
-
-const PRIVATE = [
-  /^0\./, /^10\./, /^127\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-  /^(::1?$|f[cd]|fe[89ab])/i, /^::ffff:/i,
-];
-
-/** Null when the address is safe to post to: https, a public name, and nothing private behind it. */
-export async function unsafeWebhook(target: string, resolve: Deps["resolve"]): Promise<string | null> {
-  let url: URL;
-  try {
-    url = new URL(target);
-  } catch {
-    return "That is not a web address.";
-  }
-  const host = url.hostname.toLowerCase();
-  if (url.protocol !== "https:" || url.username || url.password) return "Webhooks need a plain https address.";
-  if (/^[\d.]+$/.test(host) || host.startsWith("[") || !host.includes(".") || /\.(local|internal|localhost)\.?$/.test(host)) {
-    return "Webhooks need a public host name.";
-  }
-  const addresses = await resolve(host);
-  if (addresses?.some((a) => PRIVATE.some((range) => range.test(a)))) return "That host points to a private address.";
-  return null;
 }
 
 type Outcome = { error: string; final: boolean } | null;
@@ -96,7 +83,7 @@ async function deliver(deps: Deps, n: Notification): Promise<Outcome> {
     if (!deps.email) return { error: "Email is not set up yet.", final: true };
     return post(deps, deps.email.url, { "x-mailco-secret": deps.email.secret, "idempotency-key": `paddie-${n.id}` }, { to: n.target, ...message });
   }
-  const unsafe = await unsafeWebhook(n.target, deps.resolve);
+  const unsafe = await unsafeAddress(n.target, deps.resolve);
   if (unsafe) return { error: unsafe, final: true };
   return post(deps, n.target, {}, { ...n.payload, text: message.text });
 }

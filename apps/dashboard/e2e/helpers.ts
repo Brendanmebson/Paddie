@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export const SECTIONS = [
   "Overview", "Realtime", "Traffic", "Behavior", "Conversions", "Audience", "Technology",
-  "Performance", "Errors", "Reports", "Dashboards", "Alerts", "Annotations", "Settings", "Admin",
+  "Performance", "Errors", "Monitoring", "Reports", "Dashboards", "Alerts", "Annotations", "Settings", "Admin",
 ];
 
 /** Waits for the section heading and for every skeleton to be replaced. */
